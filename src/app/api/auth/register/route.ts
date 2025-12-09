@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { hashPassword, validatePassword } from '@/lib/auth/password';
-import { createSession } from '@/lib/auth/session';
+import { hashPassword, validatePassword, createSession } from '@/lib/auth';
 
 const registerSchema = z.object({
   email: z.string().email('Invalid email format'),

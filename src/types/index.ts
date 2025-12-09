@@ -65,6 +65,7 @@ export interface Story {
   title: string;
   summary: string;
   currentArc?: string;
+  masterPrompt?: string;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;

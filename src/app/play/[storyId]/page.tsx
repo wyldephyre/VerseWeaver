@@ -1,8 +1,11 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useVoiceInput } from '@/hooks/useVoice';
-import { Mic, MicOff, Send, Settings, Download, Loader2 } from 'lucide-react';
+import { Mic, MicOff, Send, Settings, Download, Loader2, AlertCircle } from 'lucide-react';
+import type { ApiResponse, StoryWithDetails, GameSession, Message as MessageType } from '@/types';
+import ExportModal from '@/components/ExportModal';
 
 interface Message {
   id: string;
@@ -11,16 +14,21 @@ interface Message {
   createdAt: Date;
 }
 
-// This would normally come from params and database
 interface PlayPageProps {
   params: { storyId: string };
 }
 
 export default function PlayPage({ params }: PlayPageProps) {
+  const router = useRouter();
+  const [story, setStory] = useState<StoryWithDetails | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [isSessionEnded, setIsSessionEnded] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -53,22 +61,82 @@ export default function PlayPage({ params }: PlayPageProps) {
     }
   }, [transcript]);
 
-  // Initialize session (would normally fetch from API)
+  // Load story data and initialize session
   useEffect(() => {
-    // TODO: Fetch existing session or create new one
-    setSessionId('demo-session');
-    
-    // Add welcome message
-    setMessages([{
-      id: '1',
-      role: 'GM',
-      content: "Welcome back, pilot. The verse is waiting. What's your status?",
-      createdAt: new Date(),
-    }]);
-  }, [params.storyId]);
+    const loadStoryAndSession = async () => {
+      try {
+        setIsInitializing(true);
+        setError(null);
+
+        // Fetch story data
+        const storyResponse = await fetch(`/api/stories/${params.storyId}`);
+        const storyData: ApiResponse<StoryWithDetails> = await storyResponse.json();
+
+        if (!storyData.success || !storyResponse.ok) {
+          if (storyResponse.status === 401 || storyResponse.status === 404) {
+            router.push('/dashboard');
+            return;
+          }
+          throw new Error(storyData.error || 'Failed to load story');
+        }
+
+        setStory(storyData.data!);
+
+        // Check for active session (session with endedAt = null)
+        const activeSession = storyData.data!.sessions.find(
+          (s: GameSession) => !s.endedAt
+        );
+
+        if (activeSession) {
+          // Load existing session and messages
+          const sessionResponse = await fetch(`/api/sessions/${activeSession.id}`);
+          const sessionData: ApiResponse<GameSession> = await sessionResponse.json();
+
+          if (sessionData.success && sessionData.data) {
+            setSessionId(activeSession.id);
+            setIsSessionEnded(false);
+            // Convert database messages to component format
+            const formattedMessages: Message[] = sessionData.data.messages.map((msg: MessageType) => ({
+              id: msg.id,
+              role: msg.role,
+              content: msg.content,
+              createdAt: new Date(msg.createdAt),
+            }));
+            setMessages(formattedMessages);
+          } else {
+            throw new Error('Failed to load session');
+          }
+        } else {
+          // Create new session
+          const createResponse = await fetch('/api/sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ storyId: params.storyId }),
+          });
+
+          const createData: ApiResponse<GameSession> = await createResponse.json();
+
+          if (createData.success && createData.data) {
+            setSessionId(createData.data.id);
+            setIsSessionEnded(false);
+            setMessages([]);
+          } else {
+            throw new Error(createData.error || 'Failed to create session');
+          }
+        }
+      } catch (err) {
+        console.error('Failed to initialize:', err);
+        setError(err instanceof Error ? err.message : 'Failed to initialize');
+      } finally {
+        setIsInitializing(false);
+      }
+    };
+
+    loadStoryAndSession();
+  }, [params.storyId, router]);
 
   const sendMessage = async () => {
-    if (!inputText.trim() || isLoading || !sessionId) return;
+    if (!inputText.trim() || isLoading || !sessionId || isSessionEnded) return;
 
     const playerMessage: Message = {
       id: Date.now().toString(),
@@ -78,8 +146,19 @@ export default function PlayPage({ params }: PlayPageProps) {
     };
 
     setMessages(prev => [...prev, playerMessage]);
+    const messageContent = inputText.trim();
     setInputText('');
     setIsLoading(true);
+
+    // Create placeholder for streaming GM message
+    const gmMessageId = Date.now().toString() + '-gm';
+    const gmMessage: Message = {
+      id: gmMessageId,
+      role: 'GM',
+      content: '',
+      createdAt: new Date(),
+    };
+    setMessages(prev => [...prev, gmMessage]);
 
     try {
       const response = await fetch('/api/gm/message', {
@@ -88,35 +167,134 @@ export default function PlayPage({ params }: PlayPageProps) {
         body: JSON.stringify({
           storyId: params.storyId,
           sessionId,
-          message: playerMessage.content,
+          message: messageContent,
+          stream: true, // Enable streaming
         }),
       });
 
-      const data = await response.json();
+      if (!response.ok) {
+        throw new Error('Failed to get response');
+      }
 
-      if (data.success) {
-        const gmMessage: Message = {
-          id: Date.now().toString() + '-gm',
-          role: 'GM',
-          content: data.data.response,
-          createdAt: new Date(),
-        };
-        setMessages(prev => [...prev, gmMessage]);
-      } else {
-        // Handle error
-        setMessages(prev => [...prev, {
-          id: Date.now().toString() + '-error',
-          role: 'SYSTEM',
-          content: 'Connection lost. Please try again.',
-          createdAt: new Date(),
-        }]);
+      // Handle streaming response
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+
+      if (!reader) {
+        throw new Error('No response body');
+      }
+
+      let buffer = '';
+      let fullResponse = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              
+              if (data.done) {
+                // Streaming complete
+                break;
+              }
+              
+              if (data.chunk) {
+                fullResponse += data.chunk;
+                // Update the GM message in real-time
+                setMessages(prev => prev.map(msg => 
+                  msg.id === gmMessageId 
+                    ? { ...msg, content: fullResponse }
+                    : msg
+                ));
+              }
+            } catch (e) {
+              // Skip invalid JSON
+            }
+          }
+        }
+      }
+
+      // Final update with complete response
+      setMessages(prev => prev.map(msg => 
+        msg.id === gmMessageId 
+          ? { ...msg, content: fullResponse }
+          : msg
+      ));
+
+      // Refresh messages from session to ensure sync
+      if (sessionId) {
+        try {
+          const sessionResponse = await fetch(`/api/sessions/${sessionId}`);
+          const sessionData: ApiResponse<GameSession> = await sessionResponse.json();
+          if (sessionData.success && sessionData.data) {
+            const formattedMessages: Message[] = sessionData.data.messages.map((msg: MessageType) => ({
+              id: msg.id,
+              role: msg.role,
+              content: msg.content,
+              createdAt: new Date(msg.createdAt),
+            }));
+            setMessages(formattedMessages);
+          }
+        } catch (refreshError) {
+          // If refresh fails, keep local state
+          console.warn('Failed to refresh messages:', refreshError);
+        }
       }
     } catch (error) {
       console.error('Failed to send message:', error);
+      // Remove the placeholder message and add error
+      setMessages(prev => prev.filter(msg => msg.id !== gmMessageId));
       setMessages(prev => [...prev, {
         id: Date.now().toString() + '-error',
         role: 'SYSTEM',
         content: 'Failed to reach the GM. Check your connection.',
+        createdAt: new Date(),
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEndSession = async () => {
+    if (!sessionId || isSessionEnded) return;
+
+    try {
+      setIsLoading(true);
+      const response = await fetch(`/api/sessions/${sessionId}/end`, {
+        method: 'POST',
+      });
+
+      const data: ApiResponse<GameSession> = await response.json();
+
+      if (data.success && data.data) {
+        setIsSessionEnded(true);
+        // Optionally show session summary
+        const sessionData = data.data;
+        if (sessionData.summary) {
+          setMessages(prev => [...prev, {
+            id: Date.now().toString() + '-summary',
+            role: 'SYSTEM',
+            content: `Session ended. Summary: ${sessionData.summary}`,
+            createdAt: new Date(),
+          }]);
+        }
+      } else {
+        throw new Error(data.error || 'Failed to end session');
+      }
+    } catch (error) {
+      console.error('Failed to end session:', error);
+      setMessages(prev => [...prev, {
+        id: Date.now().toString() + '-error',
+        role: 'SYSTEM',
+        content: 'Failed to end session. Please try again.',
         createdAt: new Date(),
       }]);
     } finally {
@@ -131,20 +309,73 @@ export default function PlayPage({ params }: PlayPageProps) {
     }
   };
 
+  // Get status bar data
+  const location = story?.character.currentLocation || 'Unknown';
+  const ship = story?.character.currentShip || 'Unknown';
+  const activeContract = story?.contracts.find(c => c.status === 'ACTIVE');
+  const missionText = activeContract ? activeContract.title : 'No active mission';
+
+  // Show loading state during initialization
+  if (isInitializing) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-verse-void">
+        <div className="text-center space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin text-verse-glow mx-auto" />
+          <p className="text-muted-foreground">Loading story...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error state
+  if (error && !story) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-verse-void">
+        <div className="text-center space-y-4 max-w-md px-4">
+          <AlertCircle className="w-12 h-12 text-destructive mx-auto" />
+          <h2 className="text-xl font-bold">Error</h2>
+          <p className="text-muted-foreground">{error}</p>
+          <button
+            onClick={() => router.push('/dashboard')}
+            className="px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors mt-4"
+          >
+            Back to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-verse-void">
       {/* Header */}
       <header className="flex items-center justify-between px-4 py-3 border-b border-border bg-card/50">
-        <h1 className="text-xl font-bold">
-          <span className="text-verse-glow">VERSE</span>WEAVER
-        </h1>
+        <div>
+          <h1 className="text-xl font-bold">
+            <span className="text-verse-glow">VERSE</span>WEAVER
+          </h1>
+          {story && (
+            <p className="text-xs text-muted-foreground mt-0.5">{story.title}</p>
+          )}
+        </div>
         <div className="flex items-center gap-2">
-          <button className="p-2 rounded-lg hover:bg-secondary transition-colors">
+          <button
+            onClick={() => setIsExportModalOpen(true)}
+            className="p-2 rounded-lg hover:bg-secondary transition-colors"
+            title="Export Story"
+          >
             <Download className="w-5 h-5" />
           </button>
-          <button className="p-2 rounded-lg hover:bg-secondary transition-colors">
-            <Settings className="w-5 h-5" />
-          </button>
+          {sessionId && !isSessionEnded && (
+            <button
+              onClick={handleEndSession}
+              disabled={isLoading}
+              className="p-2 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50"
+              title="End Session"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -191,10 +422,13 @@ export default function PlayPage({ params }: PlayPageProps) {
       </main>
 
       {/* Status Bar */}
-      <div className="px-4 py-2 border-t border-border bg-card/30 text-sm text-muted-foreground flex items-center gap-4">
-        <span>📍 Location Unknown</span>
-        <span>🚀 Ship Unknown</span>
-        <span>📋 No active mission</span>
+      <div className="px-4 py-2 border-t border-border bg-card/30 text-sm text-muted-foreground flex items-center gap-4 flex-wrap">
+        <span>📍 {location}</span>
+        <span>🚀 {ship}</span>
+        <span>📋 {missionText}</span>
+        {isSessionEnded && (
+          <span className="ml-auto text-verse-glow">Session Ended</span>
+        )}
       </div>
 
       {/* Input Area */}
@@ -226,14 +460,14 @@ export default function PlayPage({ params }: PlayPageProps) {
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={isListening ? 'Listening...' : 'Tell the GM what happened...'}
+              placeholder={isListening ? 'Listening...' : isSessionEnded ? 'Session ended' : 'Tell the GM what happened...'}
               className="w-full p-3 pr-12 bg-secondary rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[48px] max-h-[120px]"
               rows={1}
-              disabled={isLoading}
+              disabled={isLoading || isSessionEnded}
             />
             <button
               onClick={sendMessage}
-              disabled={!inputText.trim() || isLoading}
+              disabled={!inputText.trim() || isLoading || isSessionEnded}
               className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-verse-glow text-verse-void disabled:opacity-50 disabled:cursor-not-allowed hover:bg-verse-glow/80 transition-colors"
             >
               <Send className="w-4 h-4" />
@@ -245,6 +479,16 @@ export default function PlayPage({ params }: PlayPageProps) {
           Press Enter to send • Shift+Enter for new line • Hold mic button to speak
         </p>
       </div>
+
+      {/* Export Modal */}
+      {story && (
+        <ExportModal
+          storyId={params.storyId}
+          storyTitle={story.title}
+          isOpen={isExportModalOpen}
+          onClose={() => setIsExportModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

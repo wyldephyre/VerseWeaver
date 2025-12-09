@@ -10,10 +10,13 @@ export async function GET() {
       userCount: count
     });
   } catch (error) {
+    console.error('Database test error:', error);
     return NextResponse.json({
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error',
-      details: error instanceof Error ? error.stack : String(error)
+      ...(process.env.NODE_ENV === 'development' && {
+        details: error instanceof Error ? error.stack : String(error)
+      })
     }, { status: 500 });
   }
 }

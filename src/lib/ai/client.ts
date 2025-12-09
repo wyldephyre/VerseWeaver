@@ -1,12 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  throw new Error('ANTHROPIC_API_KEY environment variable is required');
-}
-
-export const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
+export const anthropic = process.env.ANTHROPIC_API_KEY
+  ? new Anthropic({
+      apiKey: process.env.ANTHROPIC_API_KEY,
+    })
+  : null;
 
 export const AI_MODEL = 'claude-sonnet-4-20250514';
 export const MAX_TOKENS = 4096;
@@ -24,6 +22,10 @@ export async function generateResponse(
     temperature?: number;
   }
 ): Promise<string> {
+  if (!anthropic) {
+    throw new Error('ANTHROPIC_API_KEY environment variable is required');
+  }
+  
   const response = await anthropic.messages.create({
     model: AI_MODEL,
     max_tokens: options?.maxTokens ?? MAX_TOKENS,
@@ -48,6 +50,10 @@ export async function streamResponse(
     temperature?: number;
   }
 ): Promise<string> {
+  if (!anthropic) {
+    throw new Error('ANTHROPIC_API_KEY environment variable is required');
+  }
+  
   let fullResponse = '';
 
   const stream = anthropic.messages.stream({

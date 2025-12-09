@@ -33,11 +33,11 @@ export class GameMaster {
     const messages: AIMessage[] = [
       // Include recent conversation history for context
       ...this.context.recentMessages.slice(-10).map(m => ({
-        role: m.role === 'PLAYER' ? 'user' : 'assistant' as const,
+        role: (m.role === 'PLAYER' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.content,
       })),
       // Add the new player message
-      { role: 'user', content: playerMessage },
+      { role: 'user' as const, content: playerMessage },
     ];
 
     return generateResponse(this.systemPrompt, messages, {
@@ -51,10 +51,10 @@ export class GameMaster {
   ): Promise<string> {
     const messages: AIMessage[] = [
       ...this.context.recentMessages.slice(-10).map(m => ({
-        role: m.role === 'PLAYER' ? 'user' : 'assistant' as const,
+        role: (m.role === 'PLAYER' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.content,
       })),
-      { role: 'user', content: playerMessage },
+      { role: 'user' as const, content: playerMessage },
     ];
 
     return streamResponse(this.systemPrompt, messages, onChunk, {
@@ -168,6 +168,45 @@ export async function createGameMaster(storyId: string): Promise<GameMaster> {
 
   const recentMessages = story.sessions[0]?.messages.reverse() || [];
 
+  // Get location context with cached lore
+  let locationInfo: string | undefined;
+  if (story.character.currentLocation) {
+    try {
+      const { getLocationContext } = await import('@/lib/sc/api');
+      locationInfo = await getLocationContext(story.character.currentLocation);
+    } catch (error) {
+      console.warn('Failed to get location context:', error);
+    }
+  }
+
+  // Add cached lore context if available
+  let loreContext = '';
+  try {
+    const { getCachedShips, getCachedLocations, getCachedLore } = await import('@/lib/sc/lore-cache');
+    const [ships, locations, lore] = await Promise.all([
+      getCachedShips(),
+      getCachedLocations(),
+      getCachedLore(),
+    ]);
+
+    if (ships || locations || lore) {
+      loreContext = '\n## AVAILABLE LORE DATABASE\n';
+      if (ships) {
+        loreContext += `Ships in database: ${ships.all.length} vehicles\n`;
+      }
+      if (locations) {
+        loreContext += `Locations in database: ${locations.systems.length} systems, ${locations.objects.length} celestial objects\n`;
+      }
+      if (lore) {
+        loreContext += `Lore articles: ${lore.articles.length} Galactapedia entries\n`;
+      }
+      loreContext += '\nYou have access to complete encyclopedic knowledge of Star Citizen ships, locations, manufacturers, and lore. Use this information to make your responses accurate and immersive.';
+    }
+  } catch (error) {
+    // Cache not available, continue without it
+    console.warn('Failed to load cached lore:', error);
+  }
+
   return new GameMaster({
     character: story.character as Character,
     story: story as Story,
@@ -178,5 +217,6 @@ export async function createGameMaster(storyId: string): Promise<GameMaster> {
     activeContracts: story.contracts as Contract[],
     npcs: npcs as NPC[],
     recentMessages: recentMessages as Message[],
+    locationInfo: locationInfo ? locationInfo + loreContext : loreContext || undefined,
   });
 }

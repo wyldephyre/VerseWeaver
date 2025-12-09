@@ -228,7 +228,34 @@ export async function getCitizen(handle: string): Promise<CitizenInfo | null> {
 // ============================================
 
 export async function getLocationContext(locationName: string): Promise<string> {
-  // Try to find location in starmap
+  // Try cached wiki data first
+  try {
+    const { lookupLocation } = await import('./lore-cache');
+    const cachedLocation = await lookupLocation(locationName);
+    
+    if (cachedLocation) {
+      const isSystem = 'code' in cachedLocation && cachedLocation.code.length <= 10; // Systems have short codes
+      if (isSystem) {
+        const system = cachedLocation as { name: string; type: string; affiliation?: string[]; description?: string };
+        return `Location: ${system.name}
+Type: ${system.type}
+Affiliation: ${system.affiliation?.join(', ') || 'Unknown'}
+${system.description ? `Description: ${system.description}` : ''}`;
+      } else {
+        const obj = cachedLocation as { name: string; type: string; parent_name?: string; affiliation?: string; description?: string };
+        return `Location: ${obj.name}
+Type: ${obj.type}
+System: ${obj.parent_name || 'Unknown'}
+Affiliation: ${obj.affiliation || 'Unknown'}
+${obj.description ? `Description: ${obj.description}` : ''}`;
+      }
+    }
+  } catch (error) {
+    // Cache not available, fall through to API
+    console.warn('Cache lookup failed, using API:', error);
+  }
+
+  // Try to find location in starmap API
   const systems = await getSystems();
   const matchedSystem = systems.find(s => 
     s.name.toLowerCase().includes(locationName.toLowerCase())

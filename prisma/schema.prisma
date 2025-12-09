@@ -153,6 +153,7 @@ model Story {
   title         String   @default("Untitled Story")
   summary       String   @db.Text  // Rolling summary
   currentArc    String?  // Current major plotline
+  masterPrompt  String?  @db.Text  // Player's vision/goal for the story
   
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())

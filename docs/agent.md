@@ -94,6 +94,68 @@ The **Factory Droid** (primary planning agent) is responsible for:
 
 ---
 
+## CONVERSATION HANDOFF
+
+**Command:** Say "handoff" in the Factory Droid conversation to generate a handoff summary.
+
+### When to Use
+- Context usage >90%
+- Taking a break and returning later
+- Switching to a fresh conversation
+- Handing off to a different agent
+
+### How It Works
+1. Say "handoff" in the Factory Droid conversation
+2. Factory Droid extracts current state from conversation
+3. Generates formatted handoff summary
+4. **Auto-saves to `docs/handoffs/YYYY-MM-DD-HHMM-description.md`** (includes timestamp)
+5. Shows file path for reference
+6. Copy/paste into new conversation OR reference the saved file
+7. New agent continues seamlessly
+
+**File naming includes timestamp** (HHMM format) so you can easily identify the most recent handoff when multiple exist on the same day.
+
+### What Gets Extracted
+- Current phase and completion status
+- Recently completed work
+- Work in progress
+- Next steps
+- Key decisions made
+- Blockers/issues
+- Testing status
+- Important context
+
+### Handoff Format
+Factory Droid will generate a summary in this format:
+
+```
+# VERSEWEAVER - Conversation Handoff
+
+**Date:** [Auto-filled]
+**Previous Conversation:** [Auto-filled]
+**Context Usage:** [Auto-filled]
+
+## CURRENT STATUS
+[Auto-extracted from conversation]
+
+## KEY CONTEXT
+[Auto-extracted decisions, blockers, notes]
+
+## NEXT STEPS
+[Auto-extracted from conversation]
+
+**Ready to continue from here.**
+```
+
+Just say "handoff" and the summary will be:
+- Generated and displayed
+- Auto-saved to `docs/handoffs/YYYY-MM-DD-HHMM-description.md` (with timestamp)
+- Ready to copy/paste or reference by file path
+
+**Handoff files are tracked in git** - they're part of your project documentation and provide a timeline of development progress. The timestamp in the filename makes it easy to identify the most recent handoff.
+
+---
+
 ## WORKER AGENT PROMPT TEMPLATE
 
 When creating worker prompts, follow this structure:
