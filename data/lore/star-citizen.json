@@ -1,0 +1,225 @@
+{
+  "factions": [
+    {
+      "id": "uee",
+      "name": "United Empire of Earth",
+      "shortName": "UEE",
+      "type": "government",
+      "description": "The dominant human government, spanning multiple star systems. Maintains law and order through the Navy and Advocacy.",
+      "attitude": "lawful",
+      "notableGroups": ["UEE Navy", "Advocacy", "Marines"]
+    },
+    {
+      "id": "crusader-security",
+      "name": "Crusader Security",
+      "shortName": "CruSec",
+      "type": "corporate-security",
+      "description": "Private security force for Crusader Industries. Protects Crusader space and assets.",
+      "attitude": "lawful",
+      "territory": "Crusader, Orison, Port Olisar"
+    },
+    {
+      "id": "hurston-security",
+      "name": "Hurston Security",
+      "shortName": "HurSec",
+      "type": "corporate-security", 
+      "description": "Hurston Dynamics' private army. Known for heavy-handed enforcement.",
+      "attitude": "lawful-aggressive",
+      "territory": "Hurston, Lorville"
+    },
+    {
+      "id": "nine-tails",
+      "name": "Nine Tails",
+      "type": "pirate-gang",
+      "description": "Notorious pirate organization. Operates throughout Stanton system. Known for raids, kidnapping, and smuggling.",
+      "attitude": "hostile",
+      "activities": ["piracy", "smuggling", "kidnapping", "drug running"]
+    },
+    {
+      "id": "xenothreat",
+      "name": "Xenothreat",
+      "type": "terrorist",
+      "description": "Human supremacist terrorist organization. Violently opposed to alien contact and influence.",
+      "attitude": "hostile",
+      "activities": ["terrorism", "attacks on alien sympathizers", "political violence"]
+    },
+    {
+      "id": "banu",
+      "name": "Banu Protectorate",
+      "type": "alien-civilization",
+      "description": "Merchant species. Neutral traders who deal with anyone. Known for their Merchantman ships and trading posts.",
+      "attitude": "neutral-friendly"
+    },
+    {
+      "id": "xian",
+      "name": "Xi'An Empire",
+      "type": "alien-civilization",
+      "description": "Ancient, highly advanced civilization. Former enemies of humanity, now in a cold peace. Strict, hierarchical society.",
+      "attitude": "neutral-cautious"
+    },
+    {
+      "id": "vanduul",
+      "name": "Vanduul",
+      "type": "alien-civilization",
+      "description": "Hostile alien species. Nomadic warriors. Responsible for the destruction of multiple human colonies. Kill on sight.",
+      "attitude": "hostile"
+    }
+  ],
+  "professions": [
+    {
+      "id": "bounty-hunter",
+      "name": "Bounty Hunter",
+      "description": "Track and capture or eliminate wanted criminals for UEE or private contracts.",
+      "activities": ["combat", "tracking", "investigation"],
+      "ships": ["Avenger Stalker", "Cutlass Blue", "Hawk"],
+      "legalStatus": "legal"
+    },
+    {
+      "id": "cargo-hauler",
+      "name": "Cargo Hauler",
+      "description": "Transport goods between stations and planets for profit.",
+      "activities": ["trading", "logistics", "navigation"],
+      "ships": ["Freelancer", "Caterpillar", "Hull series"],
+      "legalStatus": "legal"
+    },
+    {
+      "id": "miner",
+      "name": "Miner",
+      "description": "Extract valuable minerals from asteroids and planets.",
+      "activities": ["mining", "refining", "selling ore"],
+      "ships": ["Prospector", "MOLE", "Orion"],
+      "legalStatus": "legal"
+    },
+    {
+      "id": "mercenary",
+      "name": "Mercenary",
+      "description": "Gun for hire. Take combat contracts, escort missions, and security work.",
+      "activities": ["combat", "security", "escort"],
+      "ships": ["Cutlass Black", "Vanguard", "Redeemer"],
+      "legalStatus": "varies"
+    },
+    {
+      "id": "smuggler",
+      "name": "Smuggler",
+      "description": "Transport illegal goods past security checkpoints for high profit and high risk.",
+      "activities": ["smuggling", "evasion", "black market trading"],
+      "ships": ["Herald", "Cutlass Black", "Mercury Star Runner"],
+      "legalStatus": "illegal"
+    },
+    {
+      "id": "pirate",
+      "name": "Pirate",
+      "description": "Prey on cargo ships and miners. Take what you want by force.",
+      "activities": ["piracy", "combat", "theft"],
+      "ships": ["Cutlass Black", "Mantis", "Corsair"],
+      "legalStatus": "illegal"
+    },
+    {
+      "id": "explorer",
+      "name": "Explorer",
+      "description": "Chart unknown space, discover new locations, and sell data.",
+      "activities": ["exploration", "scanning", "pathfinding"],
+      "ships": ["Carrack", "315p", "Terrapin"],
+      "legalStatus": "legal"
+    },
+    {
+      "id": "medic",
+      "name": "Combat Medic",
+      "description": "Keep people alive in dangerous situations. Search and rescue operations.",
+      "activities": ["medical", "rescue", "support"],
+      "ships": ["Cutlass Red", "Apollo"],
+      "legalStatus": "legal"
+    }
+  ],
+  "shipManufacturers": [
+    { "id": "aegis", "name": "Aegis Dynamics", "specialty": "Military ships", "reputation": "Former military contractor, quality combat vessels" },
+    { "id": "anvil", "name": "Anvil Aerospace", "specialty": "Military ships", "reputation": "Current UEE military supplier, heavy fighters" },
+    { "id": "crusader", "name": "Crusader Industries", "specialty": "Large ships", "reputation": "Known for luxury and large vessels" },
+    { "id": "drake", "name": "Drake Interplanetary", "specialty": "Utilitarian ships", "reputation": "Cheap, rugged, popular with pirates" },
+    { "id": "misc", "name": "Musashi Industrial", "specialty": "Freelancer series", "reputation": "Reliable workhorses for independent operators" },
+    { "id": "origin", "name": "Origin Jumpworks", "specialty": "Luxury ships", "reputation": "High-end, expensive, status symbols" },
+    { "id": "rsi", "name": "Roberts Space Industries", "specialty": "Multi-role ships", "reputation": "Humanity's oldest spacecraft manufacturer" }
+  ],
+  "missionTypes": [
+    {
+      "type": "delivery",
+      "description": "Transport packages or cargo between locations",
+      "difficulty": "easy",
+      "legal": true
+    },
+    {
+      "type": "bounty",
+      "description": "Hunt down and neutralize wanted criminals",
+      "difficulty": "medium-hard",
+      "legal": true
+    },
+    {
+      "type": "investigation",
+      "description": "Investigate anomalies, crime scenes, or missing persons",
+      "difficulty": "medium",
+      "legal": true
+    },
+    {
+      "type": "mercenary",
+      "description": "Combat missions - clear bunkers, defend locations, escort VIPs",
+      "difficulty": "medium-hard",
+      "legal": true
+    },
+    {
+      "type": "salvage",
+      "description": "Recover valuable materials from wrecks and debris",
+      "difficulty": "easy-medium",
+      "legal": true
+    },
+    {
+      "type": "smuggling",
+      "description": "Transport contraband past security checkpoints",
+      "difficulty": "medium",
+      "legal": false
+    },
+    {
+      "type": "piracy",
+      "description": "Attack and loot cargo ships",
+      "difficulty": "hard",
+      "legal": false
+    }
+  ],
+  "npcArchetypes": [
+    {
+      "type": "fixer",
+      "description": "Connects people with jobs. Knows everyone, trusts no one.",
+      "traits": ["connected", "cautious", "businesslike"],
+      "locations": ["bars", "back rooms", "comm channels"]
+    },
+    {
+      "type": "merchant",
+      "description": "Buys and sells goods. Always looking for a deal.",
+      "traits": ["opportunistic", "friendly", "shrewd"],
+      "locations": ["trading posts", "markets", "cargo decks"]
+    },
+    {
+      "type": "security",
+      "description": "Enforces the law or corporate interests.",
+      "traits": ["suspicious", "by-the-book", "territorial"],
+      "locations": ["stations", "checkpoints", "patrol routes"]
+    },
+    {
+      "type": "criminal",
+      "description": "Operates outside the law. Varied motivations.",
+      "traits": ["paranoid", "opportunistic", "unpredictable"],
+      "locations": ["Grim HEX", "Pyro", "hidden bases"]
+    },
+    {
+      "type": "pilot",
+      "description": "Fellow spacer. Could be friend, rival, or mark.",
+      "traits": ["independent", "skilled", "restless"],
+      "locations": ["hangars", "rest stops", "space"]
+    },
+    {
+      "type": "informant",
+      "description": "Sells information. Loyalty is for sale.",
+      "traits": ["nervous", "greedy", "well-informed"],
+      "locations": ["shadows", "encrypted channels", "bars"]
+    }
+  ]
+}

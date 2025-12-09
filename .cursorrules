@@ -1,0 +1,63 @@
+# Verseweaver - Cursor Rules
+
+## Project Overview
+Verseweaver is a voice-first AI storytelling companion for Star Citizen. Players create characters, receive AI-generated missions, play in the actual game, then report back to have their actions woven into a persistent narrative.
+
+## Tech Stack (DO NOT CHANGE)
+- Next.js 14 with App Router
+- TypeScript (strict mode)
+- Prisma ORM with PostgreSQL
+- Tailwind CSS + shadcn/ui components
+- Claude API (Anthropic) for AI
+- Web Speech API for voice
+
+## Code Style
+- Functional React components with hooks
+- Named exports preferred
+- Async/await over .then() chains
+- Error handling with try/catch, log errors
+- TypeScript types in src/types/index.ts
+- Keep components under 200 lines, extract logic to hooks
+
+## AI Integration Rules
+- All AI calls through src/lib/ai/client.ts
+- Never expose API keys client-side
+- System prompts in src/lib/ai/prompts.ts
+- GM logic in src/lib/ai/gm.ts
+- Use streaming where possible for better UX
+- Handle rate limits gracefully
+
+## Database Rules
+- Prisma client singleton in src/lib/db.ts
+- All schema changes in prisma/schema.prisma
+- Run `npx prisma db push` after schema changes
+- Use transactions for multi-step operations
+- Index foreign keys
+
+## Voice Rules
+- Web Speech API is primary (hooks/useVoice.ts)
+- Always provide text input fallback
+- Show visual feedback during recording
+- Handle permission errors gracefully
+
+## File Organization
+- API routes: src/app/api/[resource]/route.ts
+- Pages: src/app/[route]/page.tsx
+- Components: src/components/[ComponentName].tsx
+- Shared UI: src/components/ui/
+- Hooks: src/hooks/use[Name].ts
+- Types: src/types/index.ts
+
+## Priorities
+1. Working > Perfect
+2. User experience > Technical elegance
+3. Voice-first > Text-first
+4. Story persistence is CRITICAL - never lose user data
+5. Keep responses fast - users are speaking, waiting feels awkward
+
+## Don't
+- Don't use class components
+- Don't put API keys in client code
+- Don't skip TypeScript types
+- Don't break the existing database schema
+- Don't remove the Star Citizen theming
