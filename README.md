@@ -5,33 +5,49 @@ AI-powered collaborative storytelling companion for Star Citizen.
 ## Quick Start
 
 ```bash
-# 1. Install dependencies
+# 1. Start PostgreSQL database (Docker)
+docker-compose up -d
+
+# 2. Install dependencies
 npm install
 
-# 2. Set up environment
-cp .env.example .env
-# Edit .env with your keys (see below)
+# 3. Set up environment
+# Create .env file in project root (see Environment Variables below)
+# Or copy from .env.example if it exists
 
-# 3. Set up database
+# 4. Set up database
 npx prisma db push
 npx prisma generate
 
-# 4. Run development server
+# 5. Run development server
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000)
 
+**For detailed setup instructions, see [docs/STARTUP_GUIDE.md](docs/STARTUP_GUIDE.md)**
+
 ## Environment Variables
 
-Required:
-- `DATABASE_URL` - PostgreSQL connection string
+Create a `.env` file in the project root with the following variables:
+
+**Required:**
+- `DATABASE_URL` - PostgreSQL connection string (default: `postgresql://postgres:verseweaver_dev_password@localhost:5432/verseweaver`)
 - `ANTHROPIC_API_KEY` - Claude API key from Anthropic
 - `NEXTAUTH_SECRET` - Generate with `openssl rand -base64 32`
+- `NEXTAUTH_URL` - Base URL (default: `http://localhost:3000`)
 
-Optional:
+**Optional but recommended:**
+- `GROK_API_KEY` - Grok/xAI API key
+- `GEMINI_API_KEY` - Google Gemini API key
+- `MEM0_API_KEY` - Mem0 memory service API key
 - `SC_API_KEY` - Star Citizen API key from starcitizen-api.com
 - `ELEVENLABS_API_KEY` - For premium TTS
+- `OLLAMA_BASE_URL` - Local LLM URL (default: `http://localhost:11434`)
+- `OLLAMA_MODEL` - Local LLM model (default: `mistral:7b`)
+- `USE_LOCAL_LLM` - Enable local LLM (default: `false`)
+
+**Note:** The app works with just `ANTHROPIC_API_KEY`, but works best with all providers configured.
 
 ## Tech Stack
 

@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const sessionId = params.id;
 
     // Fetch session with messages
@@ -30,8 +26,8 @@ export async function GET(
       },
     });
 
-    // Verify session exists and its story belongs to authenticated user
-    if (!session || session.story.character.userId !== user.id) {
+    // Verify session exists
+    if (!session) {
       return NextResponse.json(
         {
           success: false,
@@ -49,17 +45,6 @@ export async function GET(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Get session by ID error:', error);
     return NextResponse.json(
       {
@@ -86,24 +71,14 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const sessionId = params.id;
 
-    // Verify session exists and its story belongs to authenticated user
+    // Verify session exists
     const session = await db.gameSession.findUnique({
       where: { id: sessionId },
-      include: {
-        story: {
-          include: {
-            character: true,
-          },
-        },
-      },
     });
 
-    if (!session || session.story.character.userId !== user.id) {
+    if (!session) {
       return NextResponse.json(
         {
           success: false,
@@ -180,17 +155,6 @@ export async function PUT(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Update session error:', error);
     return NextResponse.json(
       {

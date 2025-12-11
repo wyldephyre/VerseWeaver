@@ -1,22 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Check for query parameter to include story details
     const url = new URL(request.url);
     const includeStories = url.searchParams.get('includeStories') === 'true';
 
-    // Fetch all characters for the authenticated user
+    // Fetch all characters
     const characters = await db.character.findMany({
-      where: {
-        userId: user.id,
-      },
       orderBy: {
         createdAt: 'desc',
       },
@@ -137,17 +130,6 @@ export async function GET(request: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Character list error:', error);
     return NextResponse.json(
       {
@@ -180,9 +162,6 @@ const createCharacterSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Parse and validate request body
     const body = await request.json();
     const parsed = createCharacterSchema.safeParse(body);
@@ -199,10 +178,9 @@ export async function POST(request: NextRequest) {
 
     const data = parsed.data;
 
-    // Create character linked to authenticated user
+    // Create character
     const character = await db.character.create({
       data: {
-        userId: user.id,
         name: data.name,
         rsiHandle: data.rsiHandle,
         origin: data.origin,
@@ -218,7 +196,6 @@ export async function POST(request: NextRequest) {
       },
       select: {
         id: true,
-        userId: true,
         name: true,
         rsiHandle: true,
         origin: true,
@@ -244,17 +221,6 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Character creation error:', error);
     return NextResponse.json(
       {

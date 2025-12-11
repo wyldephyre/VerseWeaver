@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { useVoiceInput } from '@/hooks/useVoice';
 import { Mic, MicOff, Send, Loader2, AlertCircle, ArrowLeft, Rocket, CheckCircle2 } from 'lucide-react';
 import type { ApiResponse } from '@/types';
+import { SaveExitButton } from '@/components/SaveExitButton';
+import { ResumeBanner } from '@/components/ResumeBanner';
+import { saveDraft, loadDraft, clearDraft, hasDraft } from '@/lib/drafts/story-creation';
 
 interface Character {
   id: string;
@@ -22,7 +25,7 @@ interface ConversationMessage {
   createdAt: Date;
 }
 
-type CreationStep = 'master-prompt' | 'conversation' | 'summary' | 'creating' | 'complete';
+type CreationStep = 'flavor-questions' | 'stage-questions' | 'text-input' | 'collaborative-origin' | 'summary' | 'creating' | 'complete';
 
 function NewStoryPageContent() {
   const router = useRouter();
@@ -34,13 +37,33 @@ function NewStoryPageContent() {
   const [isInitializing, setIsInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
-  const [step, setStep] = useState<CreationStep>('master-prompt');
+  const [step, setStep] = useState<CreationStep>('flavor-questions');
   const [masterPrompt, setMasterPrompt] = useState('');
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [storySummary, setStorySummary] = useState<string>('');
+  const [showProceedChoice, setShowProceedChoice] = useState(false);
+  const [flavorAnswers, setFlavorAnswers] = useState<{
+    setting?: string[];
+    theme?: string[];
+    tone?: string[];
+    conflict?: string[];
+  }>({});
+  const [flavorCustomInputs, setFlavorCustomInputs] = useState<{
+    setting?: string;
+    theme?: string;
+    tone?: string;
+    conflict?: string;
+  }>({});
+  const [stageAnswers, setStageAnswers] = useState<{
+    incitingIncident?: string;
+    antagonist?: string;
+    stakes?: string;
+    goal?: string;
+    hook?: string;
+  }>({});
   const [storyData, setStoryData] = useState<{
     title?: string;
     masterPrompt?: string;
@@ -65,9 +88,9 @@ function NewStoryPageContent() {
     stopListening,
   } = useVoiceInput({
     onResult: (text) => {
-      if (step === 'master-prompt') {
+      if (step === 'text-input') {
         setMasterPrompt(prev => prev + (prev ? ' ' : '') + text);
-      } else if (step === 'conversation') {
+      } else if (step === 'collaborative-origin' || step === 'stage-questions') {
         setInputText(prev => prev + (prev ? ' ' : '') + text);
       }
     },
@@ -84,9 +107,9 @@ function NewStoryPageContent() {
   // Update input with voice transcript
   useEffect(() => {
     if (transcript) {
-      if (step === 'master-prompt') {
+      if (step === 'text-input') {
         setMasterPrompt(transcript);
-      } else if (step === 'conversation') {
+      } else if (step === 'collaborative-origin' || step === 'stage-questions') {
         setInputText(transcript);
       }
     }
@@ -95,14 +118,80 @@ function NewStoryPageContent() {
   // Load character on mount
   useEffect(() => {
     if (!characterId) {
-      setError('Character ID is required');
+      setError('Character ID is required. Please select a character from your dashboard.');
       setIsLoading(false);
       setIsInitializing(false);
+      // Redirect to dashboard after a brief delay to show the message
+      setTimeout(() => {
+        router.push('/dashboard');
+      }, 2000);
       return;
     }
 
     loadCharacter();
-  }, [characterId]);
+  }, [characterId, router]);
+
+  // Check for draft on mount
+  useEffect(() => {
+    if (characterId && hasDraft(characterId) && step === 'flavor-questions' && !isInitializing) {
+      // Draft will be handled by user clicking resume
+    }
+  }, [characterId, step, isInitializing]);
+
+  // Auto-save every 30 seconds
+  useEffect(() => {
+    if (!characterId || (step !== 'collaborative-origin' && step !== 'summary' && step !== 'text-input')) return;
+    
+    const interval = setInterval(() => {
+      if (characterId) {
+        saveDraft(
+          characterId,
+          step,
+          flavorAnswers,
+          flavorCustomInputs,
+          stageAnswers,
+          masterPrompt,
+          messages.map(m => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            createdAt: m.createdAt.toISOString(),
+          })),
+          conversationHistoryRef.current
+        );
+      }
+    }, 30000); // 30 seconds
+
+    return () => clearInterval(interval);
+  }, [characterId, step, flavorAnswers, flavorCustomInputs, stageAnswers, masterPrompt, messages]);
+
+  // Save on blur (user leaves page/tab)
+  useEffect(() => {
+    if (!characterId) return;
+    
+    const handleBeforeUnload = () => {
+      if (step === 'collaborative-origin' || step === 'summary' || step === 'text-input') {
+        saveDraft(
+          characterId,
+          step,
+          flavorAnswers,
+          flavorCustomInputs,
+          stageAnswers,
+          masterPrompt,
+          messages.map(m => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            createdAt: m.createdAt.toISOString(),
+          })),
+          conversationHistoryRef.current
+        );
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [characterId, step, flavorAnswers, flavorCustomInputs, stageAnswers, masterPrompt, messages]);
 
   const loadCharacter = async () => {
     if (!characterId) return;
@@ -137,12 +226,112 @@ function NewStoryPageContent() {
     }
   };
 
-  const handleMasterPromptSubmit = async () => {
-    if (!masterPrompt.trim()) return;
+  const handleFlavorAnswer = (category: 'setting' | 'theme' | 'tone' | 'conflict', value: string) => {
+    if (value === 'custom') {
+      // Custom is a special case - if already has custom, toggle it off, otherwise set to custom only
+      setFlavorAnswers(prev => {
+        const current = prev[category] || [];
+        const hasCustom = Array.isArray(current) && current.includes('custom');
+        if (hasCustom) {
+          // Remove custom - also clear custom input
+          setFlavorCustomInputs(prevInputs => {
+            const newInputs = { ...prevInputs };
+            delete newInputs[category];
+            return newInputs;
+          });
+          return { ...prev, [category]: current.filter(v => v !== 'custom') };
+        } else {
+          // Add custom (replaces all if already at max, otherwise adds)
+          if (current.length >= 2) {
+            return { ...prev, [category]: ['custom'] };
+          }
+          return { ...prev, [category]: [...current, 'custom'] };
+        }
+      });
+    } else {
+      setFlavorAnswers(prev => {
+        const current = prev[category] || [];
+        const isSelected = Array.isArray(current) && current.includes(value);
+        
+        if (isSelected) {
+          // Deselect
+          const newArray = current.filter(v => v !== value);
+          // If custom is no longer in the array, clear custom input
+          if (!newArray.includes('custom')) {
+            setFlavorCustomInputs(prevInputs => {
+              const newInputs = { ...prevInputs };
+              delete newInputs[category];
+              return newInputs;
+            });
+          }
+          return { ...prev, [category]: newArray };
+        } else {
+          // Select (max 2)
+          if (current.length >= 2) return prev; // Don't allow more than 2
+          const newArray = [...current, value];
+          // If custom is not in the new array, clear custom input
+          if (!newArray.includes('custom')) {
+            setFlavorCustomInputs(prevInputs => {
+              const newInputs = { ...prevInputs };
+              delete newInputs[category];
+              return newInputs;
+            });
+          }
+          return { ...prev, [category]: newArray };
+        }
+      });
+    }
+  };
+
+  const handleFlavorCustomInput = (category: 'setting' | 'theme' | 'tone' | 'conflict', value: string) => {
+    setFlavorCustomInputs(prev => ({ ...prev, [category]: value }));
+    // Note: We don't update flavorAnswers here - "custom" is already in the array
+    // The actual custom value is stored separately in flavorCustomInputs
+  };
+
+  const handleFlavorContinue = () => {
+    // No longer require all categories - allow skipping
+    // Only validate custom inputs if custom is selected
+    const categories = ['setting', 'theme', 'tone', 'conflict'] as const;
     
+    for (const category of categories) {
+      const answers = flavorAnswers[category];
+      if (Array.isArray(answers) && answers.includes('custom')) {
+        const customInput = flavorCustomInputs[category];
+        if (!customInput?.trim()) {
+          alert(`Please enter your custom ${category}.`);
+          return;
+        }
+      }
+    }
+    
+    setStep('stage-questions');
+  };
+
+  const handleStageAnswer = (question: 'incitingIncident' | 'antagonist' | 'stakes' | 'goal' | 'hook', value: string) => {
+    setStageAnswers(prev => ({ ...prev, [question]: value }));
+  };
+
+  const handleStageContinue = () => {
+    setStep('text-input');
+  };
+
+  const handleTextInputSubmit = () => {
+    if (!masterPrompt.trim()) {
+      alert('Please enter your story vision.');
+      return;
+    }
+    setStep('collaborative-origin');
+    // Initialize collaborative origin conversation
+    initializeCollaborativeOrigin();
+  };
+
+  const initializeCollaborativeOrigin = async () => {
     setIsSending(true);
     try {
-      // Start conversation with master prompt
+      // Build context from flavor and stage answers
+      const context = buildStoryContext();
+      
       const response = await fetch('/api/stories/create-conversation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -150,13 +339,27 @@ function NewStoryPageContent() {
           action: 'start',
           masterPrompt: masterPrompt.trim(),
           conversationHistory: '',
+          characterId: characterId || undefined,
+          characterData: character ? {
+            name: character.name,
+            origin: character.origin,
+            profession: character.profession,
+            playStyle: character.playStyle,
+            tonePreference: character.tonePreference,
+            intensityLevel: character.intensityLevel,
+            background: character.background,
+            currentShip: character.currentShip,
+            currentLocation: character.currentLocation,
+          } : undefined,
+          flavorAnswers: processFlavorAnswersForAPI(),
+          stageAnswers,
         }),
       });
 
       const data = await response.json();
       if (data.success) {
         const aiMessage: ConversationMessage = {
-          id: 'welcome-1',
+          id: 'origin-1',
           role: 'AI',
           content: data.data.response,
           createdAt: new Date(),
@@ -164,20 +367,84 @@ function NewStoryPageContent() {
 
         setMessages([aiMessage]);
         conversationHistoryRef.current = `AI: ${data.data.response}\n\n`;
-        setStep('conversation');
       } else {
-        throw new Error(data.error || 'Failed to start conversation');
+        throw new Error(data.error || 'Failed to start origin conversation');
       }
     } catch (err) {
-      console.error('Failed to start conversation:', err);
-      setError(err instanceof Error ? err.message : 'Failed to start conversation');
+      console.error('Failed to start origin conversation:', err);
+      setError(err instanceof Error ? err.message : 'Failed to start origin conversation');
     } finally {
       setIsSending(false);
     }
   };
 
+  const formatFlavorAnswer = (category: 'setting' | 'theme' | 'tone' | 'conflict'): string => {
+    const answers = flavorAnswers[category];
+    if (!answers || (Array.isArray(answers) && answers.length === 0)) {
+      return 'Not selected';
+    }
+    if (Array.isArray(answers)) {
+      const formatted = answers
+        .map(a => {
+          if (a === 'custom') {
+            const customValue = flavorCustomInputs[category];
+            return customValue?.trim() || 'Custom';
+          }
+          return a;
+        })
+        .filter(Boolean)
+        .join(', ');
+      return formatted || 'Not selected';
+    }
+    // Fallback for old format (shouldn't happen but just in case)
+    return answers === 'custom' ? (flavorCustomInputs[category] || 'Custom') : answers;
+  };
+
+  // Process flavorAnswers for API - replace "custom" with actual custom values
+  const processFlavorAnswersForAPI = () => {
+    const processed: typeof flavorAnswers = {};
+    const categories: Array<'setting' | 'theme' | 'tone' | 'conflict'> = ['setting', 'theme', 'tone', 'conflict'];
+    
+    for (const category of categories) {
+      const answers = flavorAnswers[category];
+      if (answers && Array.isArray(answers) && answers.length > 0) {
+        processed[category] = answers.map(a => {
+          if (a === 'custom') {
+            const customValue = flavorCustomInputs[category];
+            return customValue?.trim() || 'custom';
+          }
+          return a;
+        });
+      }
+    }
+    
+    return processed;
+  };
+
+  const buildStoryContext = (): string => {
+    const parts: string[] = [];
+    const setting = formatFlavorAnswer('setting');
+    const theme = formatFlavorAnswer('theme');
+    const tone = formatFlavorAnswer('tone');
+    const conflict = formatFlavorAnswer('conflict');
+    
+    if (setting !== 'Not selected') parts.push(`Setting: ${setting}`);
+    if (theme !== 'Not selected') parts.push(`Theme: ${theme}`);
+    if (tone !== 'Not selected') parts.push(`Tone: ${tone}`);
+    if (conflict !== 'Not selected') parts.push(`Conflict Type: ${conflict}`);
+    
+    if (stageAnswers.incitingIncident) parts.push(`Inciting Incident: ${stageAnswers.incitingIncident}`);
+    if (stageAnswers.antagonist) parts.push(`Antagonist: ${stageAnswers.antagonist}`);
+    if (stageAnswers.stakes) parts.push(`Stakes: ${stageAnswers.stakes}`);
+    if (stageAnswers.goal) parts.push(`Goal: ${stageAnswers.goal}`);
+    if (stageAnswers.hook) parts.push(`Hook: ${stageAnswers.hook}`);
+    return parts.join('\n');
+  };
+
+  // handleMasterPromptSubmit is no longer used - replaced by handleTextInputSubmit and initializeCollaborativeOrigin
+
   const sendMessage = async () => {
-    if (!inputText.trim() || isSending || step !== 'conversation') return;
+    if (!inputText.trim() || isSending || step !== 'collaborative-origin') return;
 
     const playerMessage: ConversationMessage = {
       id: Date.now().toString(),
@@ -202,42 +469,55 @@ function NewStoryPageContent() {
         body: JSON.stringify({
           action: 'check_summary',
           conversationHistory: conversationHistoryRef.current,
+          characterId: characterId || undefined,
         }),
       });
 
       const checkData = await checkResponse.json();
 
       if (checkData.success && checkData.data.response.trim().toUpperCase().includes('YES')) {
-        // Generate summary
-        const summaryResponse = await fetch('/api/stories/create-conversation', {
+        // AI thinks we have enough - get AI's response asking about proceeding
+        const continueResponse = await fetch('/api/stories/create-conversation', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'generate_summary',
+            action: 'continue',
             conversationHistory: conversationHistoryRef.current,
+            userMessage: userInput,
+            characterId: characterId || undefined,
+            characterData: character ? {
+              name: character.name,
+              origin: character.origin,
+              profession: character.profession,
+              playStyle: character.playStyle,
+              tonePreference: character.tonePreference,
+              intensityLevel: character.intensityLevel,
+              background: character.background,
+              currentShip: character.currentShip,
+              currentLocation: character.currentLocation,
+            } : undefined,
+            flavorAnswers: processFlavorAnswersForAPI(),
+            stageAnswers,
           }),
         });
 
-        const summaryData = await summaryResponse.json();
+        const continueData = await continueResponse.json();
 
-        if (summaryData.success) {
-          setStorySummary(summaryData.data.response);
-          parseStoryData(summaryData.data.response);
+        if (continueData.success) {
+          const aiMessage: ConversationMessage = {
+            id: Date.now().toString() + '-ai',
+            role: 'AI',
+            content: continueData.data.response,
+            createdAt: new Date(),
+          };
+
+          setMessages(prev => [...prev, aiMessage]);
+          conversationHistoryRef.current += `AI: ${continueData.data.response}\n\n`;
           
-          // Final AI message
-          setMessages(prev => [
-            ...prev,
-            {
-              id: Date.now().toString() + '-final',
-              role: 'AI',
-              content: 'Perfect! I\'ve gathered everything I need. Review your story summary below and let me know if you\'d like to make any changes, or confirm to create your story.',
-              createdAt: new Date(),
-            },
-          ]);
-
-          setStep('summary');
+          // Show choice buttons
+          setShowProceedChoice(true);
         } else {
-          throw new Error('Failed to generate summary');
+          throw new Error(continueData.error || 'Failed to continue conversation');
         }
       } else {
         // Continue conversation
@@ -248,6 +528,20 @@ function NewStoryPageContent() {
             action: 'continue',
             conversationHistory: conversationHistoryRef.current,
             userMessage: userInput,
+            characterId: characterId || undefined,
+            characterData: character ? {
+              name: character.name,
+              origin: character.origin,
+              profession: character.profession,
+              playStyle: character.playStyle,
+              tonePreference: character.tonePreference,
+              intensityLevel: character.intensityLevel,
+              background: character.background,
+              currentShip: character.currentShip,
+              currentLocation: character.currentLocation,
+            } : undefined,
+            flavorAnswers: processFlavorAnswersForAPI(),
+            stageAnswers,
           }),
         });
 
@@ -322,6 +616,57 @@ function NewStoryPageContent() {
     setStoryData(data);
   };
 
+  const handleProceedToSummary = async () => {
+    setIsSending(true);
+    setShowProceedChoice(false);
+    
+    try {
+      // Build full context for summary generation
+      const fullContext = `STORY CONTEXT:\n${buildStoryContext()}\n\nSTORY VISION:\n${masterPrompt}\n\nORIGIN CONVERSATION:\n${conversationHistoryRef.current}`;
+      
+      const summaryResponse = await fetch('/api/stories/create-conversation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate_summary',
+          conversationHistory: fullContext,
+          characterId: characterId || undefined,
+        }),
+      });
+
+      const summaryData = await summaryResponse.json();
+
+      if (summaryData.success) {
+        setStorySummary(summaryData.data.response);
+        parseStoryData(summaryData.data.response);
+        
+        setMessages(prev => [
+          ...prev,
+          {
+            id: Date.now().toString() + '-final',
+            role: 'AI',
+            content: 'Perfect! I\'ve generated your story summary. Review it below and let me know if you\'d like to make any changes, or confirm to create your story.',
+            createdAt: new Date(),
+          },
+        ]);
+
+        setStep('summary');
+      } else {
+        throw new Error(summaryData.error || 'Failed to generate summary');
+      }
+    } catch (err) {
+      console.error('Failed to generate summary:', err);
+      alert('Failed to generate summary. Please try again.');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleAskMoreQuestions = () => {
+    setShowProceedChoice(false);
+    // Conversation continues normally - user can keep chatting
+  };
+
   const handleConfirm = async () => {
     if (!characterId || !storyData.title) {
       alert('Missing required story information. Please go back and complete the conversation.');
@@ -346,6 +691,9 @@ function NewStoryPageContent() {
       const data: ApiResponse<{ id: string }> = await response.json();
 
       if (data.success) {
+        if (characterId) {
+          clearDraft(characterId); // Clear draft on successful creation
+        }
         setStep('complete');
         setTimeout(() => {
           router.push(`/play/${data.data!.id}`);
@@ -364,9 +712,9 @@ function NewStoryPageContent() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (step === 'master-prompt') {
-        handleMasterPromptSubmit();
-      } else if (step === 'conversation') {
+      if (step === 'text-input') {
+        handleTextInputSubmit();
+      } else if (step === 'collaborative-origin') {
         sendMessage();
       }
     }
@@ -393,20 +741,32 @@ function NewStoryPageContent() {
           <h2 className="text-xl font-bold">Error</h2>
           <p className="text-muted-foreground">{error}</p>
           {!characterId ? (
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors mt-4"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back to Dashboard
-            </Link>
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Redirecting to dashboard...</p>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors mt-4"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Go to Dashboard
+              </Link>
+            </div>
           ) : (
-            <button
-              onClick={loadCharacter}
-              className="px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors mt-4"
-            >
-              Try Again
-            </button>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center mt-4">
+              <button
+                onClick={loadCharacter}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors"
+              >
+                Try Again
+              </button>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-secondary text-foreground font-semibold hover:bg-secondary/80 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Dashboard
+              </Link>
+            </div>
           )}
         </div>
       </div>
@@ -436,13 +796,43 @@ function NewStoryPageContent() {
         <h1 className="text-xl font-bold">
           <span className="text-verse-glow">VERSE</span>WEAVER
         </h1>
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors text-sm"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span className="hidden sm:inline">Dashboard</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          {(step === 'flavor-questions' || step === 'stage-questions' || step === 'text-input' || step === 'collaborative-origin' || step === 'summary') && characterId && (
+            <SaveExitButton
+              onSave={async () => {
+                if (characterId) {
+                  saveDraft(
+                    characterId,
+                    step,
+                    flavorAnswers,
+                    flavorCustomInputs,
+                    stageAnswers,
+                    masterPrompt,
+                    messages.map(m => ({
+                      id: m.id,
+                      role: m.role,
+                      content: m.content,
+                      createdAt: m.createdAt.toISOString(),
+                    })),
+                    conversationHistoryRef.current
+                  );
+                }
+              }}
+              onExitWithoutSaving={() => {
+                if (characterId) {
+                  clearDraft(characterId);
+                }
+              }}
+            />
+          )}
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors text-sm"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Dashboard</span>
+          </Link>
+        </div>
       </header>
 
       {/* Main Content */}
@@ -492,15 +882,326 @@ function NewStoryPageContent() {
             </div>
           )}
 
-          {/* Master Prompt Step */}
-          {step === 'master-prompt' && (
+          {/* Flavor Questions Step */}
+          {step === 'flavor-questions' && (
+            <div className="bg-card rounded-lg border border-border p-6 space-y-6">
+              <div>
+                <h3 className="text-xl font-bold mb-2">Choose Your Story Flavor</h3>
+                <p className="text-muted-foreground text-sm">
+                  Select up to 2 options per category that match your vision, or choose "Custom" to enter your own. You can skip categories you don't need.
+                </p>
+              </div>
+
+              {/* Setting */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold">Setting</label>
+                  {flavorAnswers.setting && flavorAnswers.setting.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {flavorAnswers.setting.length}/2 selected
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {['Stanton System', 'Outer Rim', 'UEE Core Worlds', 'Pirate Territory', 'Unknown Space', 'Custom'].map((option) => {
+                    const normalizedValue = option.toLowerCase().replace(/\s+/g, '-');
+                    const currentAnswers = flavorAnswers.setting || [];
+                    const isSelected = Array.isArray(currentAnswers) && currentAnswers.includes(normalizedValue);
+                    const isMaxReached = currentAnswers.length >= 2 && !isSelected;
+                    
+                    return (
+                      <button
+                        key={option}
+                        onClick={() => handleFlavorAnswer('setting', normalizedValue)}
+                        disabled={isMaxReached}
+                        className={`p-3 rounded-lg border transition-colors text-sm text-left ${
+                          isSelected
+                            ? 'bg-verse-glow/20 border-verse-glow'
+                            : isMaxReached
+                            ? 'bg-secondary/50 border-border opacity-50 cursor-not-allowed'
+                            : 'bg-secondary border-border hover:bg-secondary/80'
+                        }`}
+                        title={isMaxReached ? 'Maximum 2 selections reached' : ''}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+                {flavorAnswers.setting && Array.isArray(flavorAnswers.setting) && flavorAnswers.setting.includes('custom') && (
+                  <input
+                    type="text"
+                    value={flavorCustomInputs.setting || ''}
+                    onChange={(e) => handleFlavorCustomInput('setting', e.target.value)}
+                    placeholder="Enter your custom setting..."
+                    className="w-full p-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50"
+                    data-gramm="false"
+                    aria-label="Custom setting input"
+                  />
+                )}
+              </div>
+
+              {/* Theme */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold">Theme</label>
+                  {flavorAnswers.theme && flavorAnswers.theme.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {flavorAnswers.theme.length}/2 selected
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {['Mystery & Investigation', 'Action & Combat', 'Exploration & Discovery', 'Political Intrigue', 'Survival & Resource Management', 'Personal Revenge', 'Faction Conflict', 'Custom'].map((option) => {
+                    const normalizedValue = option.toLowerCase().replace(/\s+/g, '-').replace('&', 'and');
+                    const currentAnswers = flavorAnswers.theme || [];
+                    const isSelected = Array.isArray(currentAnswers) && currentAnswers.includes(normalizedValue);
+                    const isMaxReached = currentAnswers.length >= 2 && !isSelected;
+                    
+                    return (
+                      <button
+                        key={option}
+                        onClick={() => handleFlavorAnswer('theme', normalizedValue)}
+                        disabled={isMaxReached}
+                        className={`p-3 rounded-lg border transition-colors text-sm text-left ${
+                          isSelected
+                            ? 'bg-verse-glow/20 border-verse-glow'
+                            : isMaxReached
+                            ? 'bg-secondary/50 border-border opacity-50 cursor-not-allowed'
+                            : 'bg-secondary border-border hover:bg-secondary/80'
+                        }`}
+                        title={isMaxReached ? 'Maximum 2 selections reached' : ''}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+                {flavorAnswers.theme && Array.isArray(flavorAnswers.theme) && flavorAnswers.theme.includes('custom') && (
+                  <input
+                    type="text"
+                    value={flavorCustomInputs.theme || ''}
+                    onChange={(e) => handleFlavorCustomInput('theme', e.target.value)}
+                    placeholder="Enter your custom theme..."
+                    className="w-full p-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50"
+                    data-gramm="false"
+                    aria-label="Custom theme input"
+                  />
+                )}
+              </div>
+
+              {/* Tone */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold">Tone</label>
+                  {flavorAnswers.tone && flavorAnswers.tone.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {flavorAnswers.tone.length}/2 selected
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {['Gritty & Realistic', 'Heroic & Epic', 'Noir & Dark', 'Adventure & Swashbuckling', 'Dark & Bleak', 'Custom'].map((option) => {
+                    const normalizedValue = option.toLowerCase().replace(/\s+/g, '-').replace('&', 'and');
+                    const currentAnswers = flavorAnswers.tone || [];
+                    const isSelected = Array.isArray(currentAnswers) && currentAnswers.includes(normalizedValue);
+                    const isMaxReached = currentAnswers.length >= 2 && !isSelected;
+                    
+                    return (
+                      <button
+                        key={option}
+                        onClick={() => handleFlavorAnswer('tone', normalizedValue)}
+                        disabled={isMaxReached}
+                        className={`p-3 rounded-lg border transition-colors text-sm text-left ${
+                          isSelected
+                            ? 'bg-verse-glow/20 border-verse-glow'
+                            : isMaxReached
+                            ? 'bg-secondary/50 border-border opacity-50 cursor-not-allowed'
+                            : 'bg-secondary border-border hover:bg-secondary/80'
+                        }`}
+                        title={isMaxReached ? 'Maximum 2 selections reached' : ''}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+                {flavorAnswers.tone && Array.isArray(flavorAnswers.tone) && flavorAnswers.tone.includes('custom') && (
+                  <input
+                    type="text"
+                    value={flavorCustomInputs.tone || ''}
+                    onChange={(e) => handleFlavorCustomInput('tone', e.target.value)}
+                    placeholder="Enter your custom tone..."
+                    className="w-full p-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50"
+                    data-gramm="false"
+                    aria-label="Custom tone input"
+                  />
+                )}
+              </div>
+
+              {/* Conflict Type */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold">Conflict Type</label>
+                  {flavorAnswers.conflict && flavorAnswers.conflict.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {flavorAnswers.conflict.length}/2 selected
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {['Personal Quest', 'Faction War', 'Discovery Mission', 'Survival Challenge', 'Revenge Story', 'Mystery to Solve', 'Custom'].map((option) => {
+                    const normalizedValue = option.toLowerCase().replace(/\s+/g, '-');
+                    const currentAnswers = flavorAnswers.conflict || [];
+                    const isSelected = Array.isArray(currentAnswers) && currentAnswers.includes(normalizedValue);
+                    const isMaxReached = currentAnswers.length >= 2 && !isSelected;
+                    
+                    return (
+                      <button
+                        key={option}
+                        onClick={() => handleFlavorAnswer('conflict', normalizedValue)}
+                        disabled={isMaxReached}
+                        className={`p-3 rounded-lg border transition-colors text-sm text-left ${
+                          isSelected
+                            ? 'bg-verse-glow/20 border-verse-glow'
+                            : isMaxReached
+                            ? 'bg-secondary/50 border-border opacity-50 cursor-not-allowed'
+                            : 'bg-secondary border-border hover:bg-secondary/80'
+                        }`}
+                        title={isMaxReached ? 'Maximum 2 selections reached' : ''}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+                {flavorAnswers.conflict && Array.isArray(flavorAnswers.conflict) && flavorAnswers.conflict.includes('custom') && (
+                  <input
+                    type="text"
+                    value={flavorCustomInputs.conflict || ''}
+                    onChange={(e) => handleFlavorCustomInput('conflict', e.target.value)}
+                    placeholder="Enter your custom conflict type..."
+                    className="w-full p-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50"
+                    data-gramm="false"
+                    aria-label="Custom conflict type input"
+                  />
+                )}
+              </div>
+
+              <button
+                onClick={handleFlavorContinue}
+                className="w-full px-4 py-3 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors"
+              >
+                Continue
+              </button>
+            </div>
+          )}
+
+          {/* Stage Questions Step */}
+          {step === 'stage-questions' && (
+            <div className="bg-card rounded-lg border border-border p-6 space-y-6">
+              <div>
+                <h3 className="text-xl font-bold mb-2">Story Foundation</h3>
+                <p className="text-muted-foreground text-sm">
+                  Answer these questions to build your story's foundation. You can skip any question.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-semibold block mb-2">What's the inciting incident? What event sets your story in motion?</label>
+                  <textarea
+                    value={stageAnswers.incitingIncident || ''}
+                    onChange={(e) => handleStageAnswer('incitingIncident', e.target.value)}
+                    placeholder="The event that kicks off your adventure..."
+                    className="w-full p-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[80px] resize-none"
+                    data-gramm="false"
+                    aria-label="Inciting incident input"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-semibold block mb-2">Who or what is the main obstacle/antagonist?</label>
+                  <textarea
+                    value={stageAnswers.antagonist || ''}
+                    onChange={(e) => handleStageAnswer('antagonist', e.target.value)}
+                    placeholder="Person, organization, force of nature, etc..."
+                    className="w-full p-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[80px] resize-none"
+                    data-gramm="false"
+                    aria-label="Antagonist input"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-semibold block mb-2">What's at stake? What happens if you fail?</label>
+                  <textarea
+                    value={stageAnswers.stakes || ''}
+                    onChange={(e) => handleStageAnswer('stakes', e.target.value)}
+                    placeholder="The consequences of failure..."
+                    className="w-full p-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[80px] resize-none"
+                    data-gramm="false"
+                    aria-label="Stakes input"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-semibold block mb-2">What's your character's goal? What are they trying to achieve?</label>
+                  <textarea
+                    value={stageAnswers.goal || ''}
+                    onChange={(e) => handleStageAnswer('goal', e.target.value)}
+                    placeholder="Your character's primary objective..."
+                    className="w-full p-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[80px] resize-none"
+                    data-gramm="false"
+                    aria-label="Goal input"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-semibold block mb-2">What's the hook? What makes this story unique or compelling?</label>
+                  <textarea
+                    value={stageAnswers.hook || ''}
+                    onChange={(e) => handleStageAnswer('hook', e.target.value)}
+                    placeholder="What makes your story stand out..."
+                    className="w-full p-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[80px] resize-none"
+                    data-gramm="false"
+                    aria-label="Hook input"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setStep('flavor-questions')}
+                  className="px-4 py-2 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors"
+                >
+                  Back
+                </button>
+                <button
+                  onClick={handleStageContinue}
+                  className="flex-1 px-4 py-3 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Text Input Step */}
+          {step === 'text-input' && (
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
-                <h3 className="text-xl font-bold mb-2">What's Your Story Vision?</h3>
+                <h3 className="text-xl font-bold mb-2">Your Story Vision</h3>
+                <p className="text-muted-foreground text-sm">
+                  Write a paragraph or two about your story vision, incorporating what you've selected so far.
+                </p>
+                <div className="mt-2 p-3 bg-secondary/50 rounded-lg text-xs text-muted-foreground">
+                  <div className="font-semibold mb-1">Your Selections:</div>
+                  <div>Setting: {formatFlavorAnswer('setting')}</div>
+                  <div>Theme: {formatFlavorAnswer('theme')}</div>
+                  <div>Tone: {formatFlavorAnswer('tone')}</div>
+                  <div>Conflict: {formatFlavorAnswer('conflict')}</div>
+                </div>
               </div>
-              <p className="text-muted-foreground text-sm">
-                Tell us your open-ended goal or vision for this story. What kind of adventure do you want to experience? The AI will ask you questions to help flesh out the details.
-              </p>
               <div className="flex gap-2">
                 {voiceSupported && (
                   <button
@@ -526,14 +1227,17 @@ function NewStoryPageContent() {
                     onChange={(e) => setMasterPrompt(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder={isListening ? 'Listening...' : 'I want to explore the outer rim and discover ancient alien artifacts...'}
-                    className="w-full p-3 pr-12 bg-secondary rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[120px]"
-                    rows={4}
+                    className="w-full p-3 pr-12 bg-secondary rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[200px]"
+                    rows={8}
                     disabled={isSending}
+                    data-gramm="false"
+                    aria-label="Master prompt input"
                   />
                   <button
-                    onClick={handleMasterPromptSubmit}
+                    onClick={handleTextInputSubmit}
                     disabled={!masterPrompt.trim() || isSending}
                     className="absolute right-2 bottom-2 p-2 rounded-lg bg-verse-glow text-verse-void disabled:opacity-50 disabled:cursor-not-allowed hover:bg-verse-glow/80 transition-colors"
+                    aria-label="Submit master prompt"
                   >
                     {isSending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -543,11 +1247,19 @@ function NewStoryPageContent() {
                   </button>
                 </div>
               </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setStep('stage-questions')}
+                  className="px-4 py-2 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors"
+                >
+                  Back
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Conversation Step */}
-          {step === 'conversation' && (
+          {/* Collaborative Origin Step */}
+          {step === 'collaborative-origin' && (
             <>
               <div className="space-y-4">
                 {messages.map((message) => (
@@ -569,7 +1281,7 @@ function NewStoryPageContent() {
                           STORY GUIDE
                         </div>
                       )}
-                      <div className="narrative-text whitespace-pre-wrap">
+                      <div className="narrative-text whitespace-pre-wrap" data-gramm="false">
                         {message.content}
                       </div>
                     </div>
@@ -599,6 +1311,7 @@ function NewStoryPageContent() {
                           : 'bg-secondary hover:bg-secondary/80'
                       }`}
                       title={isListening ? 'Stop listening' : 'Start voice input'}
+                      aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
                     >
                       {isListening ? (
                         <MicOff className="w-5 h-5" />
@@ -618,11 +1331,14 @@ function NewStoryPageContent() {
                       className="w-full p-3 pr-12 bg-secondary rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[48px] max-h-[120px]"
                       rows={1}
                       disabled={isSending}
+                      data-gramm="false"
+                      aria-label="Story guide conversation input"
                     />
                     <button
                       onClick={sendMessage}
                       disabled={!inputText.trim() || isSending}
                       className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-verse-glow text-verse-void disabled:opacity-50 disabled:cursor-not-allowed hover:bg-verse-glow/80 transition-colors"
+                      aria-label="Send message"
                     >
                       <Send className="w-4 h-4" />
                     </button>
@@ -632,6 +1348,33 @@ function NewStoryPageContent() {
                 <p className="text-center text-xs text-muted-foreground mt-2">
                   Press Enter to send • Shift+Enter for new line • Hold mic button to speak
                 </p>
+                
+                {/* Proceed or Ask More Choice */}
+                {showProceedChoice && (
+                  <div className="flex justify-center gap-3 mt-4">
+                    <button
+                      onClick={handleProceedToSummary}
+                      disabled={isSending}
+                      className="px-4 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-verse-glow/80 transition-colors"
+                    >
+                      {isSending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+                          Generating...
+                        </>
+                      ) : (
+                        '✓ Proceed to Summary'
+                      )}
+                    </button>
+                    <button
+                      onClick={handleAskMoreQuestions}
+                      disabled={isSending}
+                      className="px-4 py-2 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors disabled:opacity-50"
+                    >
+                      Ask More Questions
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -680,7 +1423,7 @@ function NewStoryPageContent() {
               </div>
               <div className="mt-6 flex gap-3">
                 <button
-                  onClick={() => setStep('conversation')}
+                  onClick={() => setStep('collaborative-origin')}
                   className="px-4 py-2 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors"
                 >
                   Go Back

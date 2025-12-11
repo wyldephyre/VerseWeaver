@@ -1,0 +1,21 @@
+{
+  "lastUpdated": "2025-12-09T23:18:56.524Z",
+  "version": "2.1.0",
+  "lastValidated": "2025-12-09T23:18:00.125Z",
+  "endpointStatus": {
+    "ships": true,
+    "locations": false,
+    "manufacturers": true,
+    "lore": true,
+    "scApiShips": true,
+    "scApiSystems": true,
+    "scApiFactions": true
+  },
+  "counts": {
+    "ships": 248,
+    "locations": 95,
+    "manufacturers": 15,
+    "lore": 182,
+    "factions": 0
+  }
+}

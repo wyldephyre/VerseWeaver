@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireSession } from '@/lib/auth';
-import db from '@/lib/db';
+import { db } from '@/lib/db';
 import { generateResponse } from '@/lib/ai/client';
 import {
   buildSocialExportPrompt,
@@ -19,9 +18,6 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const storyId = params.id;
 
     // Get format from query params
@@ -56,8 +52,8 @@ export async function GET(
       },
     });
 
-    // Verify story exists and belongs to authenticated user's character
-    if (!story || !story.character || story.character.userId !== user.id) {
+    // Verify story exists
+    if (!story || !story.character) {
       return NextResponse.json(
         { success: false, error: 'Story not found' },
         { status: 404 }
@@ -78,7 +74,10 @@ export async function GET(
         content = await generateResponse(
           'You are a social media content creator. Convert stories into engaging Twitter/X threads.',
           [{ role: 'user', content: prompt }],
-          { temperature: 0.7 }
+          { 
+            temperature: 0.7,
+            taskType: 'creative', // Social media content is creative
+          }
         );
         filename = `${story.title.replace(/[^a-z0-9]/gi, '_')}_social.txt`;
         break;
@@ -92,7 +91,10 @@ export async function GET(
         content = await generateResponse(
           'You are a fiction writer. Convert game sessions into prose narrative.',
           [{ role: 'user', content: prompt }],
-          { temperature: 0.8 }
+          { 
+            temperature: 0.8,
+            taskType: 'narrative', // Longform writing is narrative
+          }
         );
         filename = `${story.title.replace(/[^a-z0-9]/gi, '_')}_longform.txt`;
         break;
@@ -113,7 +115,10 @@ export async function GET(
         content = await generateResponse(
           'You are a story recapper. Create "Previously on..." style summaries.',
           [{ role: 'user', content: prompt }],
-          { temperature: 0.5 }
+          { 
+            temperature: 0.5,
+            taskType: 'analytical', // Recaps are analytical summaries
+          }
         );
         filename = `${story.title.replace(/[^a-z0-9]/gi, '_')}_recap.txt`;
         break;
@@ -162,17 +167,6 @@ Last Played: ${story.sessions[0]?.startedAt ? new Date(story.sessions[0].started
       },
     });
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Export error:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to generate export' },

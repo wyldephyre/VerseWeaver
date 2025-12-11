@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const storyId = params.id;
 
     // Fetch story with full details
@@ -39,8 +35,8 @@ export async function GET(
       },
     });
 
-    // Verify story exists and belongs to authenticated user's character
-    if (!story || story.character.userId !== user.id) {
+    // Verify story exists
+    if (!story) {
       return NextResponse.json(
         {
           success: false,
@@ -58,17 +54,6 @@ export async function GET(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Get story by ID error:', error);
     return NextResponse.json(
       {
@@ -92,20 +77,14 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const storyId = params.id;
 
-    // Verify story exists and belongs to authenticated user's character
+    // Verify story exists
     const story = await db.story.findUnique({
       where: { id: storyId },
-      include: {
-        character: true,
-      },
     });
 
-    if (!story || story.character.userId !== user.id) {
+    if (!story) {
       return NextResponse.json(
         {
           success: false,
@@ -156,17 +135,6 @@ export async function PUT(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Update story error:', error);
     return NextResponse.json(
       {
@@ -183,20 +151,14 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const storyId = params.id;
 
-    // Verify story exists and belongs to authenticated user's character
+    // Verify story exists
     const story = await db.story.findUnique({
       where: { id: storyId },
-      include: {
-        character: true,
-      },
     });
 
-    if (!story || story.character.userId !== user.id) {
+    if (!story) {
       return NextResponse.json(
         {
           success: false,
@@ -233,17 +195,6 @@ export async function DELETE(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Delete story error:', error);
     return NextResponse.json(
       {

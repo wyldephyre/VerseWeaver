@@ -1,0 +1,141 @@
+{
+  "all": [
+    {
+      "name": "",
+      "code": "",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/"
+    },
+    {
+      "name": "@item_NameUrsa_Black_White_Grey",
+      "code": "",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%40item_NameUrsa_Black_White_Grey"
+    },
+    {
+      "name": "@item_NameUrsa_Blue_White_Grey",
+      "code": "",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%40item_NameUrsa_Blue_White_Grey"
+    },
+    {
+      "name": "@item_NameUrsa_Teal_White_Grey",
+      "code": "",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%40item_NameUrsa_Teal_White_Grey"
+    },
+    {
+      "name": "<= PLACEHOLDER =>",
+      "code": "OUTL",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%3C%3D+PLACEHOLDER+%3D%3E"
+    },
+    {
+      "name": "987",
+      "code": "987",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/987"
+    },
+    {
+      "name": "Ace Astrogation",
+      "code": "ACAS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Ace+Astrogation"
+    },
+    {
+      "name": "ACOM",
+      "code": "ACOM",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/ACOM"
+    },
+    {
+      "name": "Aegis Dynamics",
+      "code": "AEGS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Aegis+Dynamics"
+    },
+    {
+      "name": "Alejo Brothers",
+      "code": "ALB",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Alejo+Brothers"
+    },
+    {
+      "name": "Amon & Reese Co.",
+      "code": "AMRS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Amon+%26+Reese+Co."
+    },
+    {
+      "name": "Anvil Aerospace",
+      "code": "ANVL",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Anvil+Aerospace"
+    },
+    {
+      "name": "Aopoa",
+      "code": "XNAA",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Aopoa"
+    },
+    {
+      "name": "Apocalypse Arms",
+      "code": "APAR",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Apocalypse+Arms"
+    },
+    {
+      "name": "ArcCorp",
+      "code": "ARCC",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/ArcCorp"
+    }
+  ],
+  "byCode": {
+    "987": {
+      "name": "987",
+      "code": "987",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/987"
+    },
+    "": {
+      "name": "@item_NameUrsa_Teal_White_Grey",
+      "code": "",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%40item_NameUrsa_Teal_White_Grey"
+    },
+    "OUTL": {
+      "name": "<= PLACEHOLDER =>",
+      "code": "OUTL",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/%3C%3D+PLACEHOLDER+%3D%3E"
+    },
+    "ACAS": {
+      "name": "Ace Astrogation",
+      "code": "ACAS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Ace+Astrogation"
+    },
+    "ACOM": {
+      "name": "ACOM",
+      "code": "ACOM",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/ACOM"
+    },
+    "AEGS": {
+      "name": "Aegis Dynamics",
+      "code": "AEGS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Aegis+Dynamics"
+    },
+    "ALB": {
+      "name": "Alejo Brothers",
+      "code": "ALB",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Alejo+Brothers"
+    },
+    "AMRS": {
+      "name": "Amon & Reese Co.",
+      "code": "AMRS",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Amon+%26+Reese+Co."
+    },
+    "ANVL": {
+      "name": "Anvil Aerospace",
+      "code": "ANVL",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Anvil+Aerospace"
+    },
+    "XNAA": {
+      "name": "Aopoa",
+      "code": "XNAA",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Aopoa"
+    },
+    "APAR": {
+      "name": "Apocalypse Arms",
+      "code": "APAR",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/Apocalypse+Arms"
+    },
+    "ARCC": {
+      "name": "ArcCorp",
+      "code": "ARCC",
+      "link": "https://api.star-citizen.wiki/api/v2/manufacturers/ArcCorp"
+    }
+  }
+}

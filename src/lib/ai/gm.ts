@@ -2,6 +2,7 @@ import { generateResponse, streamResponse, type AIMessage } from './client';
 import { buildGMSystemPrompt, buildMissionGenerationPrompt, buildSessionSummaryPrompt } from './prompts';
 import type { Character, Story, PlotThread, Contract, NPC, Message, GMResponse } from '@/types';
 import db from '@/lib/db';
+import { searchMemories, storeMemory, getRelatedMemories, getCorrections } from '@/lib/mem0/client';
 
 interface GMContext {
   character: Character;
@@ -30,35 +31,78 @@ export class GameMaster {
   }
 
   async respond(playerMessage: string): Promise<string> {
+    // Search for related memories to enhance context
+    const relatedMemories = await getRelatedMemories(this.context.story.id, 5);
+    const memoryContext = relatedMemories.length > 0
+      ? `\n\nRelevant past events:\n${relatedMemories.map((m: any) => `- ${m.memory || m.content || ''}`).join('\n')}`
+      : '';
+
+    // Get corrections - these have HIGH PRIORITY
+    const corrections = await getCorrections(this.context.story.id, this.context.character.id);
+    const correctionsContext = corrections.length > 0
+      ? `\n\n## CRITICAL LORE CORRECTIONS (HIGHEST PRIORITY)\n` +
+        `The following corrections MUST be used instead of any conflicting information:\n` +
+        corrections.map(c => 
+          `- [${c.category.toUpperCase()}] "${c.incorrect}" is INCORRECT. Use "${c.correct}" instead.${c.context ? ` Context: ${c.context}` : ''}`
+        ).join('\n') +
+        `\n\nALWAYS use the corrected information above. Never use the incorrect versions.`
+      : '';
+
     const messages: AIMessage[] = [
       // Include recent conversation history for context
       ...this.context.recentMessages.slice(-10).map(m => ({
         role: (m.role === 'PLAYER' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.content,
       })),
-      // Add the new player message
-      { role: 'user' as const, content: playerMessage },
+      // Add the new player message with memory context and corrections
+      { role: 'user' as const, content: playerMessage + correctionsContext + memoryContext },
     ];
 
-    return generateResponse(this.systemPrompt, messages, {
+    const response = await generateResponse(this.systemPrompt, messages, {
       temperature: 0.8, // Creative but coherent
+      taskType: 'narrative', // GM responses are narrative/storytelling
     });
+
+    // Store the interaction as a memory
+    await storeMemory(
+      `Player: ${playerMessage}\nGM: ${response}`,
+      {
+        storyId: this.context.story.id,
+        characterId: this.context.character.id,
+        type: 'narrative',
+        tags: ['gm-response', 'interaction'],
+      }
+    );
+
+    return response;
   }
 
   async respondStream(
     playerMessage: string,
     onChunk: (chunk: string) => void
   ): Promise<string> {
+    // Get corrections - these have HIGH PRIORITY
+    const corrections = await getCorrections(this.context.story.id, this.context.character.id);
+    const correctionsContext = corrections.length > 0
+      ? `\n\n## CRITICAL LORE CORRECTIONS (HIGHEST PRIORITY)\n` +
+        `The following corrections MUST be used instead of any conflicting information:\n` +
+        corrections.map(c => 
+          `- [${c.category.toUpperCase()}] "${c.incorrect}" is INCORRECT. Use "${c.correct}" instead.${c.context ? ` Context: ${c.context}` : ''}`
+        ).join('\n') +
+        `\n\nALWAYS use the corrected information above. Never use the incorrect versions.`
+      : '';
+
     const messages: AIMessage[] = [
       ...this.context.recentMessages.slice(-10).map(m => ({
         role: (m.role === 'PLAYER' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.content,
       })),
-      { role: 'user' as const, content: playerMessage },
+      { role: 'user' as const, content: playerMessage + correctionsContext },
     ];
 
     return streamResponse(this.systemPrompt, messages, onChunk, {
       temperature: 0.8,
+      taskType: 'narrative', // GM responses are narrative/storytelling
     });
   }
 
@@ -75,7 +119,9 @@ export class GameMaster {
 
     return generateResponse(this.systemPrompt, [
       { role: 'user', content: prompt },
-    ]);
+    ], {
+      taskType: 'creative', // Mission generation is creative
+    });
   }
 
   async summarizeSession(sessionMessages: Message[]): Promise<{
@@ -87,7 +133,10 @@ export class GameMaster {
     const response = await generateResponse(
       'You are a story summarizer. Extract key events and write concise summaries.',
       [{ role: 'user', content: prompt }],
-      { temperature: 0.3 } // More deterministic for summaries
+      { 
+        temperature: 0.3, // More deterministic for summaries
+        taskType: 'analytical', // Summaries are analytical tasks
+      }
     );
 
     // Parse key events from the response
@@ -207,6 +256,22 @@ export async function createGameMaster(storyId: string): Promise<GameMaster> {
     console.warn('Failed to load cached lore:', error);
   }
 
+  // Get corrections and add to locationInfo context
+  let correctionsContext = '';
+  try {
+    const corrections = await getCorrections(story.id, story.characterId);
+    if (corrections.length > 0) {
+      correctionsContext = '\n\n## CRITICAL LORE CORRECTIONS (HIGHEST PRIORITY)\n' +
+        `The following corrections MUST be used instead of any conflicting information:\n` +
+        corrections.map(c => 
+          `- [${c.category.toUpperCase()}] "${c.incorrect}" is INCORRECT. Use "${c.correct}" instead.${c.context ? ` Context: ${c.context}` : ''}`
+        ).join('\n') +
+        `\n\nALWAYS use the corrected information above. Never use the incorrect versions. These corrections override all other sources.`;
+    }
+  } catch (error) {
+    console.warn('Failed to load corrections:', error);
+  }
+
   return new GameMaster({
     character: story.character as Character,
     story: story as Story,
@@ -217,6 +282,8 @@ export async function createGameMaster(storyId: string): Promise<GameMaster> {
     activeContracts: story.contracts as Contract[],
     npcs: npcs as NPC[],
     recentMessages: recentMessages as Message[],
-    locationInfo: locationInfo ? locationInfo + loreContext : loreContext || undefined,
+    locationInfo: locationInfo 
+      ? locationInfo + loreContext + correctionsContext 
+      : (loreContext + correctionsContext) || undefined,
   });
 }

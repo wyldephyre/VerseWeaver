@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 const createSessionSchema = z.object({
   storyId: z.string().min(1, 'Story ID is required'),
@@ -9,9 +8,6 @@ const createSessionSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Parse and validate request body
     const body = await request.json();
     const parsed = createSessionSchema.safeParse(body);
@@ -28,15 +24,12 @@ export async function POST(request: NextRequest) {
 
     const { storyId } = parsed.data;
 
-    // Verify story exists and belongs to authenticated user's character
+    // Verify story exists
     const story = await db.story.findUnique({
       where: { id: storyId },
-      include: {
-        character: true,
-      },
     });
 
-    if (!story || story.character.userId !== user.id) {
+    if (!story) {
       return NextResponse.json(
         {
           success: false,
@@ -77,17 +70,6 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Session creation error:', error);
     return NextResponse.json(
       {

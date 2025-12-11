@@ -1,31 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Check for query parameter to filter by character
     const url = new URL(request.url);
     const characterId = url.searchParams.get('characterId');
 
     // Build where clause
-    const whereClause: any = {
-      character: {
-        userId: user.id,
-      },
-    };
+    const whereClause: any = {};
 
     if (characterId) {
       whereClause.characterId = characterId;
-      // Also verify character belongs to user
+      // Verify character exists
       const character = await db.character.findUnique({
         where: { id: characterId },
       });
-      if (!character || character.userId !== user.id) {
+      if (!character) {
         return NextResponse.json(
           {
             success: false,
@@ -36,7 +28,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Fetch all stories for user's characters
+    // Fetch all stories
     const stories = await db.story.findMany({
       where: whereClause,
       orderBy: {
@@ -124,17 +116,6 @@ export async function GET(request: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Story list error:', error);
     return NextResponse.json(
       {
@@ -155,9 +136,6 @@ const createStorySchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Parse and validate request body
     const body = await request.json();
     const parsed = createStorySchema.safeParse(body);
@@ -174,22 +152,12 @@ export async function POST(request: NextRequest) {
 
     const { characterId, title, masterPrompt, summary } = parsed.data;
 
-    // Verify character belongs to authenticated user
+    // Verify character exists
     const character = await db.character.findUnique({
       where: { id: characterId },
     });
 
     if (!character) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Character not found',
-        },
-        { status: 404 }
-      );
-    }
-
-    if (character.userId !== user.id) {
       return NextResponse.json(
         {
           success: false,
@@ -236,17 +204,6 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Story creation error:', error);
     return NextResponse.json(
       {

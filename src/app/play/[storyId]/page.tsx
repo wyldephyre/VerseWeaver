@@ -6,6 +6,8 @@ import { useVoiceInput } from '@/hooks/useVoice';
 import { Mic, MicOff, Send, Settings, Download, Loader2, AlertCircle } from 'lucide-react';
 import type { ApiResponse, StoryWithDetails, GameSession, Message as MessageType } from '@/types';
 import ExportModal from '@/components/ExportModal';
+import { SaveExitButton } from '@/components/SaveExitButton';
+import { CorrectionSidebar } from '@/components/CorrectionSidebar';
 
 interface Message {
   id: string;
@@ -363,24 +365,25 @@ export default function PlayPage({ params }: PlayPageProps) {
             onClick={() => setIsExportModalOpen(true)}
             className="p-2 rounded-lg hover:bg-secondary transition-colors"
             title="Export Story"
+            aria-label="Export Story"
           >
             <Download className="w-5 h-5" />
           </button>
           {sessionId && !isSessionEnded && (
-            <button
-              onClick={handleEndSession}
+            <SaveExitButton
+              onSave={async () => {
+                await handleEndSession();
+              }}
               disabled={isLoading}
-              className="p-2 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50"
-              title="End Session"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
+            />
           )}
         </div>
       </header>
 
-      {/* Messages Area */}
-      <main className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Main Content Area - Two Columns */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Messages Area - Left Column */}
+        <main className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((message) => (
           <div
             key={message.id}
@@ -402,7 +405,7 @@ export default function PlayPage({ params }: PlayPageProps) {
                   GAME MASTER
                 </div>
               )}
-              <div className="narrative-text whitespace-pre-wrap">
+              <div className="narrative-text whitespace-pre-wrap" data-gramm="false">
                 {message.content}
               </div>
             </div>
@@ -419,7 +422,16 @@ export default function PlayPage({ params }: PlayPageProps) {
         )}
         
         <div ref={messagesEndRef} />
-      </main>
+        </main>
+
+        {/* Correction Sidebar - Right Column */}
+        {story && (
+          <CorrectionSidebar
+            storyId={params.storyId}
+            characterId={story.characterId}
+          />
+        )}
+      </div>
 
       {/* Status Bar */}
       <div className="px-4 py-2 border-t border-border bg-card/30 text-sm text-muted-foreground flex items-center gap-4 flex-wrap">
@@ -444,6 +456,7 @@ export default function PlayPage({ params }: PlayPageProps) {
                   : 'bg-secondary hover:bg-secondary/80'
               }`}
               title={isListening ? 'Stop listening' : 'Start voice input'}
+              aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
             >
               {isListening ? (
                 <MicOff className="w-5 h-5" />
@@ -464,11 +477,14 @@ export default function PlayPage({ params }: PlayPageProps) {
               className="w-full p-3 pr-12 bg-secondary rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-verse-glow/50 min-h-[48px] max-h-[120px]"
               rows={1}
               disabled={isLoading || isSessionEnded}
+              data-gramm="false"
+              aria-label="Game master conversation input"
             />
             <button
               onClick={sendMessage}
               disabled={!inputText.trim() || isLoading || isSessionEnded}
               className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-verse-glow text-verse-void disabled:opacity-50 disabled:cursor-not-allowed hover:bg-verse-glow/80 transition-colors"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>

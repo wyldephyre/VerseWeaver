@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, Plus, LogOut, Play, BookOpen, FileText, AlertCircle } from 'lucide-react';
+import { Loader2, Plus, Play, BookOpen, FileText, AlertCircle, Save, X, Edit2 } from 'lucide-react';
 import type { ApiResponse } from '@/types';
+import { CHARACTER_ARCHETYPES } from '@/lib/character-archetypes';
 
 interface Story {
   id: string;
@@ -31,18 +31,13 @@ interface Character {
   stories?: Story[];
 }
 
-interface User {
-  id: string;
-  email: string;
-  name?: string;
-}
-
 export default function DashboardPage() {
-  const router = useRouter();
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [editingCharacterId, setEditingCharacterId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editProfession, setEditProfession] = useState('');
 
   useEffect(() => {
     loadDashboardData();
@@ -53,27 +48,11 @@ export default function DashboardPage() {
       setIsLoading(true);
       setError(null);
 
-      // Fetch user info
-      const userResponse = await fetch('/api/auth/me');
-      const userData: ApiResponse<{ user: User }> = await userResponse.json();
-
-      if (!userData.success || !userResponse.ok) {
-        // Not authenticated, redirect to home
-        router.push('/');
-        return;
-      }
-
-      setUser(userData.data!.user);
-
       // Fetch characters with story details
       const charactersResponse = await fetch('/api/characters?includeStories=true');
       const charactersData: ApiResponse<Character[]> = await charactersResponse.json();
 
       if (!charactersData.success) {
-        if (charactersResponse.status === 401) {
-          router.push('/');
-          return;
-        }
         throw new Error(charactersData.error || 'Failed to load characters');
       }
 
@@ -83,15 +62,6 @@ export default function DashboardPage() {
       setError(err instanceof Error ? err.message : 'Failed to load dashboard');
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-      router.push('/');
-    } catch (err) {
-      console.error('Logout error:', err);
     }
   };
 
@@ -115,6 +85,55 @@ export default function DashboardPage() {
     if (diffDays < 7) return `${diffDays} days ago`;
     if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
     return formatDate(dateString);
+  };
+
+  const handleSaveCharacter = async (characterId: string) => {
+    if (!editName.trim() || !editProfession.trim()) {
+      alert('Character name and archetype are required');
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/characters/${characterId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName.trim(),
+          profession: editProfession.trim(),
+        }),
+      });
+
+      const data: ApiResponse<Character> = await response.json();
+      
+      if (data.success && data.data) {
+        // Update local state
+        setCharacters(prev => prev.map(c => 
+          c.id === characterId 
+            ? { ...c, name: data.data!.name, profession: data.data!.profession }
+            : c
+        ));
+        setEditingCharacterId(null);
+        setEditName('');
+        setEditProfession('');
+      } else {
+        throw new Error(data.error || 'Failed to update character');
+      }
+    } catch (err) {
+      console.error('Failed to update character:', err);
+      alert('Failed to update character. Please try again.');
+    }
+  };
+
+  const handleStartEdit = (character: Character) => {
+    setEditingCharacterId(character.id);
+    setEditName(character.name);
+    setEditProfession(character.profession);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCharacterId(null);
+    setEditName('');
+    setEditProfession('');
   };
 
   if (isLoading) {
@@ -153,21 +172,6 @@ export default function DashboardPage() {
         <h1 className="text-xl font-bold">
           <span className="text-verse-glow">VERSE</span>WEAVER
         </h1>
-        <div className="flex items-center gap-4">
-          {user && (
-            <span className="text-sm text-muted-foreground hidden sm:inline">
-              {user.email}
-            </span>
-          )}
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors text-sm"
-            title="Logout"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
       </header>
 
       {/* Main Content */}
@@ -221,15 +225,84 @@ export default function DashboardPage() {
                 >
                   {/* Character Header */}
                   <div>
-                    <h3 className="text-xl font-bold mb-1">{character.name}</h3>
-                    <p className="text-sm text-muted-foreground">{character.profession}</p>
-                    {(character.currentShip || character.currentLocation) && (
-                      <div className="mt-2 text-xs text-muted-foreground space-y-1">
-                        {character.currentShip && (
-                          <div>🚢 {character.currentShip}</div>
-                        )}
-                        {character.currentLocation && (
-                          <div>📍 {character.currentLocation}</div>
+                    {editingCharacterId === character.id ? (
+                      <div className="space-y-3">
+                        {/* Character Name Input */}
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                            Character Name
+                          </label>
+                          <input
+                            type="text"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-secondary border border-border text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-verse-glow"
+                            placeholder="Character Name"
+                            autoFocus
+                          />
+                        </div>
+                        
+                        {/* Archetype Select */}
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                            Archetype
+                          </label>
+                          <select
+                            value={editProfession}
+                            onChange={(e) => setEditProfession(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-secondary border border-border text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-verse-glow"
+                          >
+                            <option value="">Select Archetype...</option>
+                            {CHARACTER_ARCHETYPES.map((archetype) => (
+                              <option key={archetype.id} value={archetype.name}>
+                                {archetype.name} - {archetype.description}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        
+                        {/* Save/Cancel Buttons */}
+                        <div className="flex gap-2 pt-2">
+                          <button
+                            onClick={() => handleSaveCharacter(character.id)}
+                            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-verse-glow text-verse-void font-semibold hover:bg-verse-glow/80 transition-colors text-sm"
+                          >
+                            <Save className="w-4 h-4" />
+                            Save
+                          </button>
+                          <button
+                            onClick={handleCancelEdit}
+                            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-secondary hover:bg-secondary/80 transition-colors text-sm"
+                          >
+                            <X className="w-4 h-4" />
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1">
+                            <h3 className="text-xl font-bold mb-1">{character.name}</h3>
+                            <p className="text-sm text-muted-foreground">{character.profession}</p>
+                          </div>
+                          <button
+                            onClick={() => handleStartEdit(character)}
+                            className="p-2 rounded-lg hover:bg-secondary transition-colors flex-shrink-0"
+                            title="Edit Character"
+                          >
+                            <Edit2 className="w-4 h-4 text-muted-foreground" />
+                          </button>
+                        </div>
+                        {(character.currentShip || character.currentLocation) && (
+                          <div className="mt-2 text-xs text-muted-foreground space-y-1">
+                            {character.currentShip && (
+                              <div>🚢 {character.currentShip}</div>
+                            )}
+                            {character.currentLocation && (
+                              <div>📍 {character.currentLocation}</div>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}

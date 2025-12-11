@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     // Get character by ID
     const character = await db.character.findUnique({
       where: {
@@ -37,21 +33,9 @@ export async function GET(
       );
     }
 
-    // Return 403 if character belongs to a different user
-    if (character.userId !== user.id) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Access denied',
-        },
-        { status: 403 }
-      );
-    }
-
     // Transform to include counts at top level
     const characterWithCounts = {
       id: character.id,
-      userId: character.userId,
       name: character.name,
       rsiHandle: character.rsiHandle,
       origin: character.origin,
@@ -78,17 +62,6 @@ export async function GET(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Get character by ID error:', error);
     return NextResponse.json(
       {
@@ -124,10 +97,7 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
-    // Check if character exists and belongs to user
+    // Check if character exists
     const existingCharacter = await db.character.findUnique({
       where: {
         id: params.id,
@@ -142,17 +112,6 @@ export async function PUT(
           error: 'Character not found',
         },
         { status: 404 }
-      );
-    }
-
-    // Return 403 if character belongs to a different user
-    if (existingCharacter.userId !== user.id) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Access denied',
-        },
-        { status: 403 }
       );
     }
 
@@ -195,7 +154,6 @@ export async function PUT(
       data: updateData,
       select: {
         id: true,
-        userId: true,
         name: true,
         rsiHandle: true,
         origin: true,
@@ -221,17 +179,6 @@ export async function PUT(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('Update character error:', error);
     return NextResponse.json(
       {

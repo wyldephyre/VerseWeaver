@@ -32,7 +32,6 @@ export interface CharacterCreationData {
 
 export interface Character extends CharacterCreationData {
   id: string;
-  userId: string;
   resources?: string;
   createdAt: Date;
   updatedAt: Date;

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireSession } from '@/lib/auth';
 import { createGameMaster } from '@/lib/ai/gm';
 
 export async function POST(
@@ -8,9 +7,6 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Require authentication
-    const { user } = await requireSession();
-
     const sessionId = params.id;
 
     // Fetch session with messages and story
@@ -30,8 +26,8 @@ export async function POST(
       },
     });
 
-    // Verify session exists and its story belongs to authenticated user
-    if (!session || session.story.character.userId !== user.id) {
+    // Verify session exists
+    if (!session) {
       return NextResponse.json(
         {
           success: false,
@@ -98,17 +94,6 @@ export async function POST(
       { status: 200 }
     );
   } catch (error) {
-    // Handle authentication errors
-    if (error instanceof Error && error.message.includes('Unauthorized')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
-    }
-
     console.error('End session error:', error);
     return NextResponse.json(
       {

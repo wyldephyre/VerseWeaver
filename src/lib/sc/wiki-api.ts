@@ -24,6 +24,7 @@ interface WikiApiOptions {
   include?: string[];
   limit?: number;
   page?: number;
+  query?: string; // For search endpoints
 }
 
 async function wikiApiFetch<T>(
@@ -37,6 +38,7 @@ async function wikiApiFetch<T>(
     if (options.include?.length) params.set('include', options.include.join(','));
     if (options.limit) params.set('limit', options.limit.toString());
     if (options.page) params.set('page', options.page.toString());
+    if (options.query) params.set('q', options.query); // Use 'q' as the query parameter name
 
     const queryString = params.toString();
     const url = `${SC_WIKI_BASE}${endpoint}${queryString ? '?' + queryString : ''}`;
@@ -129,18 +131,63 @@ export async function getGalactapediaByCategory(
 }
 
 export async function searchGalactapedia(query: string): Promise<GalactapediaArticle[]> {
-  const data = await wikiApiFetch<ApiResponse<GalactapediaArticle[]>>(
+  // Try with 'q' parameter first (most common REST API pattern)
+  let data = await wikiApiFetch<ApiResponse<GalactapediaArticle[]>>(
     `/api/v2/galactapedia/search`,
-    { locale: 'en_EN' }
+    { locale: 'en_EN', query }
   );
+
+  // If that returned null or empty, try with 'query' parameter name
+  if (!data?.data || data.data.length === 0) {
+    // Manually construct the URL with 'query' parameter
+    try {
+      const params = new URLSearchParams();
+      params.set('locale', 'en_EN');
+      params.set('query', query);
+      
+      const url = `${SC_WIKI_BASE}/api/v2/galactapedia/search?${params.toString()}`;
+      const headers: HeadersInit = {
+        'Accept': 'application/json',
+      };
+      
+      if (API_TOKEN) {
+        headers['Authorization'] = `Bearer ${API_TOKEN}`;
+      }
+      
+      const response = await fetch(url, {
+        headers,
+        next: { revalidate: 3600 },
+      });
+      
+      if (response.ok) {
+        const responseData = await response.json() as ApiResponse<GalactapediaArticle[]>;
+        if (responseData?.data) {
+          data = responseData;
+        }
+      }
+    } catch (error) {
+      // Fall through to client-side filtering
+      console.warn('Search with query parameter failed, falling back to client-side filtering:', error);
+    }
+  }
+
+  // If still no data, try without query parameter (get all and filter client-side as fallback)
+  if (!data?.data) {
+    data = await wikiApiFetch<ApiResponse<GalactapediaArticle[]>>(
+      `/api/v2/galactapedia/search`,
+      { locale: 'en_EN' }
+    );
+  }
 
   if (!data?.data) return [];
 
+  // Filter results client-side to ensure we only return relevant articles
   const lowerQuery = query.toLowerCase();
   return data.data.filter(
     (a) =>
       a.title?.toLowerCase().includes(lowerQuery) ||
-      a.content?.toLowerCase().includes(lowerQuery)
+      a.content?.toLowerCase().includes(lowerQuery) ||
+      a.excerpt?.toLowerCase().includes(lowerQuery)
   );
 }
 
@@ -261,5 +308,77 @@ export async function unifiedSearch(query: string): Promise<UnifiedSearchResult[
     });
 
   return results;
+}
+
+// ============================================
+// MEDIAWIKI API (starcitizen.tools)
+// ============================================
+
+/**
+ * Search MediaWiki API for Star Citizen articles
+ * Follows MediaWiki API Etiquette: https://www.mediawiki.org/wiki/API:Etiquette
+ */
+export async function searchMediaWiki(query: string, limit: number = 50): Promise<Array<{
+  pageid: number;
+  title: string;
+  snippet: string;
+  url: string;
+}>> {
+  try {
+    // Follow MediaWiki API Etiquette:
+    // 1. Use descriptive User-Agent with contact info
+    // 2. Use GET requests (cacheable)
+    // 3. Use JSON format
+    // 4. Use maxlag for non-interactive tasks
+    // 5. Make requests in series (already handled by await)
+    
+    const params = new URLSearchParams({
+      action: 'query',
+      list: 'search',
+      srsearch: query,
+      srlimit: limit.toString(),
+      format: 'json',
+      maxlag: '2', // Non-interactive task, be nice to servers
+    });
+
+    const url = `https://starcitizen.tools/api.php?${params.toString()}`;
+    
+    const response = await fetch(url, {
+      method: 'GET', // Use GET for read requests (cacheable)
+      headers: {
+        'Accept': 'application/json',
+        'Accept-Encoding': 'gzip', // Reduce bandwidth usage
+        'User-Agent': 'Verseweaver/1.0 (https://github.com/WPMG99/VerseWeaver) StarCitizenLoreCache/1.0',
+        // Api-User-Agent header for browser-based JS (if User-Agent can't be modified)
+        'Api-User-Agent': 'Verseweaver/1.0 (https://github.com/WPMG99/VerseWeaver)',
+      },
+      next: { revalidate: 3600 }, // Cache for 1 hour
+    });
+    
+    if (!response.ok) {
+      // Handle rate limiting (429 status)
+      if (response.status === 429) {
+        console.warn('MediaWiki API rate limited, waiting before retry...');
+        await new Promise((r) => setTimeout(r, 5000)); // Wait 5 seconds
+        // Could implement exponential backoff here if needed
+        return []; // Return empty for now, retry logic can be added
+      }
+      console.error(`MediaWiki API error: ${response.status} - ${url}`);
+      return [];
+    }
+    
+    const data = await response.json();
+    if (!data?.query?.search) return [];
+    
+    return data.query.search.map((result: any) => ({
+      pageid: result.pageid,
+      title: result.title,
+      snippet: result.snippet,
+      url: `https://starcitizen.tools/wiki/${encodeURIComponent(result.title)}`,
+    }));
+  } catch (error) {
+    console.error('MediaWiki search error:', error);
+    return [];
+  }
 }
 

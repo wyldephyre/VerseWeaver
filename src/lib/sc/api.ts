@@ -63,21 +63,23 @@ interface SCShipRaw {
 
 export async function getShips(): Promise<StarCitizenShip[]> {
   const data = await scApiFetch<SCShipRaw[]>('ships');
-  if (!data) return [];
+  if (!data || !Array.isArray(data)) return [];
 
-  return data.map(ship => ({
-    id: ship.id,
-    name: ship.name,
-    manufacturer: ship.manufacturer?.name || 'Unknown',
-    focus: ship.focus || 'Multi-role',
-    size: ship.size || 'Unknown',
-    crew: {
-      min: parseInt(ship.crew?.min) || 1,
-      max: parseInt(ship.crew?.max) || 1,
-    },
-    url: ship.url || '',
-    image: ship.media?.[0]?.images?.store_hub_large || '',
-  }));
+  return data
+    .filter(ship => ship && ship.id) // Filter out null/undefined ships
+    .map(ship => ({
+      id: ship.id,
+      name: ship.name || 'Unknown Ship',
+      manufacturer: ship.manufacturer?.name || 'Unknown',
+      focus: ship.focus || 'Multi-role',
+      size: ship.size || 'Unknown',
+      crew: {
+        min: parseInt(ship.crew?.min) || 1,
+        max: parseInt(ship.crew?.max) || 1,
+      },
+      url: ship.url || '',
+      image: ship.media?.[0]?.images?.store_hub_large || '',
+    }));
 }
 
 export async function searchShips(query: string): Promise<StarCitizenShip[]> {
@@ -105,16 +107,18 @@ interface SCSystemRaw {
 
 export async function getSystems(): Promise<StarCitizenLocation[]> {
   const data = await scApiFetch<SCSystemRaw[]>('starmap/systems');
-  if (!data) return [];
+  if (!data || !Array.isArray(data)) return [];
 
-  return data.map(system => ({
-    code: system.code,
-    name: system.name,
-    type: system.type || 'system',
-    system: system.name,
-    affiliation: system.affiliation?.[0]?.name || 'Unclaimed',
-    description: system.description,
-  }));
+  return data
+    .filter(system => system && system.code) // Filter out null/undefined systems
+    .map(system => ({
+      code: system.code,
+      name: system.name || 'Unknown System',
+      type: system.type || 'system',
+      system: system.name || 'Unknown System',
+      affiliation: system.affiliation?.[0]?.name || 'Unclaimed',
+      description: system.description,
+    }));
 }
 
 interface SCObjectRaw {
@@ -154,14 +158,16 @@ interface SCFactionRaw {
 
 export async function getFactions(): Promise<StarCitizenFaction[]> {
   const data = await scApiFetch<SCFactionRaw[]>('starmap/affiliations');
-  if (!data) return getDefaultFactions();
+  if (!data || !Array.isArray(data)) return getDefaultFactions();
 
-  return data.map(faction => ({
-    id: faction.id,
-    code: faction.code,
-    name: faction.name,
-    color: faction.color,
-  }));
+  return data
+    .filter(faction => faction && faction.id) // Filter out null/undefined factions
+    .map(faction => ({
+      id: faction.id,
+      code: faction.code || 'UNKNOWN',
+      name: faction.name || 'Unknown Faction',
+      color: faction.color || '#888888',
+    }));
 }
 
 // Default factions for offline/fallback
